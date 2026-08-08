@@ -24,6 +24,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { colors } from '@/theme';
+import { BixiLoader } from '@/ui/BixiLoader';
 import { DevReset } from '@/ui/DevReset';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { useBixi } from '@/game/store';
@@ -87,13 +88,20 @@ export default function RootLayout() {
     IBMPlexMono_500Medium,
   });
 
-  const ready = fontsLoaded && hydrated && authReady && synced;
-
+  // Once fonts are ready we hand off from the native splash to our own
+  // BixiLoader (same art + cute status lines) so the wait feels alive rather
+  // than a frozen image. minShown guarantees at least one line is readable.
+  const [minShown, setMinShown] = useState(false);
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync().catch(() => {});
-  }, [ready]);
+    if (!fontsLoaded) return;
+    SplashScreen.hideAsync().catch(() => {});
+    const t = setTimeout(() => setMinShown(true), 1900);
+    return () => clearTimeout(t);
+  }, [fontsLoaded]);
 
-  if (!ready) return null;
+  const ready = fontsLoaded && hydrated && authReady && synced && minShown;
+
+  if (!fontsLoaded) return null; // native splash still covers the screen
 
   const inner = (
     <SafeAreaProvider>
@@ -114,6 +122,8 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 
+  const content = ready ? inner : <BixiLoader />;
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ErrorBoundary>
@@ -122,10 +132,10 @@ export default function RootLayout() {
             client={posthog}
             autocapture={{ captureTouches: true, captureScreens: false }}
           >
-            {inner}
+            {content}
           </PostHogProvider>
         ) : (
-          inner
+          content
         )}
       </ErrorBoundary>
     </GestureHandlerRootView>
