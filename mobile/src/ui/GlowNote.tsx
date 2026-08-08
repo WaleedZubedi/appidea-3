@@ -74,6 +74,9 @@ export function GlowNote({
   const [sendErr, setSendErr] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [reported, setReported] = useState<Set<string>>(new Set());
+  // the "Sent" auto-close timer — tracked so reopening/unmounting cancels it
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
 
   useEffect(() => {
     if (!pairId) { setNotes([]); return; }
@@ -145,7 +148,10 @@ export function GlowNote({
   // the outline glow matches the colour of the note currently on the sticky
   const glowColor = partnerNote ? paletteFor(partnerNote.color).glow : DEFAULT_NOTE_COLOR.glow;
 
-  const openIt = () => { setSent(false); setSendErr(null); useBixi.getState().markNotesRead(); onOpen(); };
+  const openIt = () => {
+    if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
+    setSent(false); setSendErr(null); useBixi.getState().markNotesRead(); onOpen();
+  };
 
   const send = async () => {
     const body = text.trim();
@@ -160,7 +166,8 @@ export function GlowNote({
       // you don't see your own note on your home, so confirm it landed, then
       // gently close the composer
       setSent(true);
-      setTimeout(() => { setSent(false); onClose(); }, 1500);
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      closeTimer.current = setTimeout(() => { setSent(false); onClose(); }, 1500);
     } catch (e) {
       const m = (e as { message?: string })?.message ?? '';
       setSendErr(m.includes('note_cooldown')

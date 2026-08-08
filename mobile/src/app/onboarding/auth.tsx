@@ -149,6 +149,7 @@ export default function Auth() {
   const submit = async () => {
     if (!canSubmit || busy) return;
     setErr(null);
+    setNotice(null); // dismiss any stale "reset email sent" notice
     setBusy(true);
     const em = email.trim().toLowerCase();
     if (isUp) {

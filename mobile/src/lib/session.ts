@@ -35,31 +35,54 @@ export const useAuth = create<AuthState>((set) => ({
       set({ ready: true, userId: null });
       return;
     }
-    // `settled` guards against the safety-timeout marking us "ready" (as logged
-    // out) after the real auth state has already arrived. Both getSession and the
-    // auth listener set userId + ready together so we never flash a null user.
+
+    // Read any persisted session UP FRONT and recover its user id. A returning
+    // user whose access token expired (e.g. overnight) opening the app offline
+    // or on flaky signal must NOT look logged-out: Supabase keeps the refreshable
+    // token in storage but getSession()/INITIAL_SESSION resolve to a null session
+    // when the refresh can't reach the network. We optimistically trust the
+    // stored user id and only drop to null on an EXPLICIT sign-out (or when there
+    // is genuinely nothing stored). The token refreshes silently once online.
+    let storedUid: string | null = null;
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      const key = keys.find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
+      if (key) {
+        const raw = await AsyncStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          storedUid = parsed?.user?.id ?? parsed?.currentSession?.user?.id ?? null;
+        }
+      }
+    } catch { /* ignore */ }
+    const hasStored = !!storedUid;
+
+    // `settled` only guards getSession + the safety timeout from overriding a
+    // state the auth listener has already produced.
     let settled = false;
     const settle = (uid: string | null) => { settled = true; set({ userId: uid, ready: true }); };
 
-    // Fires INITIAL_SESSION on subscribe with the restored session, then on any
-    // refresh / sign-in / sign-out — the source of truth.
-    supabase.auth.onAuthStateChange((_e, session) => settle(session?.user?.id ?? null));
+    // Source of truth. Fires INITIAL_SESSION on subscribe, then on every refresh
+    // / sign-in / sign-out. A real session always wins; an explicit SIGNED_OUT
+    // clears us; any other no-session event keeps the optimistic stored user.
+    supabase.auth.onAuthStateChange((event, session) => {
+      const uid = session?.user?.id ?? null;
+      if (uid) return settle(uid);
+      if (event === 'SIGNED_OUT') return settle(null);
+      settle(hasStored ? storedUid : null);
+    });
+
     supabase.auth
       .getSession()
-      .then(({ data }) => { if (!settled) settle(data.session?.user?.id ?? null); })
+      .then(({ data }) => {
+        if (settled) return;
+        settle(data.session?.user?.id ?? (hasStored ? storedUid : null));
+      })
       .catch(() => {});
 
-    // If a session is persisted in storage, a slow cold-start restore must NEVER
-    // look like "logged out" — give it a real window instead of bailing at 4s.
-    let hasStored = false;
-    try {
-      const keys = await AsyncStorage.getAllKeys();
-      hasStored = keys.some((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
-    } catch { /* ignore */ }
-
-    // Safety net so the splash never hangs forever (longer when we KNOW a session
-    // exists). Only unblocks; never overwrites a userId that has already resolved.
-    setTimeout(() => { if (!settled) set({ ready: true }); }, hasStored ? 12000 : 4000);
+    // Safety net so the splash never hangs (longer when we KNOW a session exists).
+    // Resolves to the stored user — never a false null — when a session is stored.
+    setTimeout(() => { if (!settled) settle(hasStored ? storedUid : null); }, hasStored ? 12000 : 4000);
   },
 
   signUpWithPassword: async (email, password, name) => {

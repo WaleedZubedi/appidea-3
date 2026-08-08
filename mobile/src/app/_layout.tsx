@@ -56,6 +56,13 @@ export default function RootLayout() {
     initAuth();
   }, [initAuth]);
 
+  // Any signed-in user has, by definition, been past onboarding — mark the
+  // intro as seen so a later sign-out (or an upgrade from a build that predates
+  // the seenIntro flag) never replays the walkthrough.
+  useEffect(() => {
+    if (userId) useBixi.getState().markSeenIntro();
+  }, [userId]);
+
   // for a signed-in online user, pull server state before rendering routes
   useEffect(() => {
     if (!IS_ONLINE) return;
