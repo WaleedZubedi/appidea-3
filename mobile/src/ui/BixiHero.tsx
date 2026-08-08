@@ -77,8 +77,10 @@ const RITUAL: { src: number; ms: number }[] = [
   { src: require('../../assets/bixi/ritual6.mp4'), ms: 5042 + 120 },
 ];
 const BOTH_HERE = { src: require('../../assets/bixi/both_here.mp4'), ms: 7042 + 120 };
-// purely-cosmetic "poke his nose" reaction — one mood-independent clip (7.04s)
+// purely-cosmetic "poke his nose" reactions — two mood-independent clips, picked
+// at random on each poke (grumpy stare 7.04s / nose wipe 5.04s)
 const NOSE = { src: require('../../assets/bixi/nose.mp4'), ms: 7042 + 120 };
+const NOSE2 = { src: require('../../assets/bixi/nose2.mp4'), ms: 5042 + 120 };
 
 export function BixiHero({
   mood,
@@ -108,8 +110,9 @@ export function BixiHero({
   const rp: Record<string, typeof water> = { water, pet, feed, feed2, read, shower, stretch, scroll, sun };
   // shared player for the rare ritual / both-here clips (source swapped on fire)
   const special = useVideoPlayer(RITUAL[0].src, (p) => { p.loop = false; p.muted = true; });
-  // dedicated preloaded player for the cosmetic nose-poke clip (mood-independent)
+  // dedicated preloaded players for the two cosmetic nose-poke clips (mood-independent)
   const nose = useVideoPlayer(NOSE.src, (p) => { p.loop = false; p.muted = true; });
+  const nose2 = useVideoPlayer(NOSE2.src, (p) => { p.loop = false; p.muted = true; });
 
   const activeBase = happy ? happyBase : dormant ? dormantBase : sadBase;
 
@@ -183,20 +186,24 @@ export function BixiHero({
       return;
     }
 
-    // ── NOSE poke: cosmetic, mood-independent, its own preloaded player. Plays
-    // instantly and hands back to the idle at frame 0 like any other reaction.
+    // ── NOSE poke: cosmetic, mood-independent, two preloaded clips picked at
+    // random. Plays instantly and hands back to the idle at frame 0.
     if (reaction.key === 'nose') {
+      const two = Math.random() < 0.5;
+      const player = two ? nose2 : nose;
+      const clipMs = two ? NOSE2.ms : NOSE.ms;
+      const key = two ? 'nose2' : 'nose';
       try {
         activeBase.pause();
         activeBase.currentTime = 0; // park idle at frame 0 underneath
-        nose.currentTime = 0;
-        nose.play();
-        setActive('nose');
+        player.currentTime = 0;
+        player.play();
+        setActive(key);
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => {
           try { activeBase.currentTime = 0; activeBase.play(); } catch {}
           setActive(null);
-        }, NOSE.ms);
+        }, clipMs);
       } catch {
         setActive(null);
       }
@@ -236,7 +243,7 @@ export function BixiHero({
       <VideoView player={sadBase} style={[StyleSheet.absoluteFill, { opacity: !happy && !dormant && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       <VideoView player={dormantBase} style={[StyleSheet.absoluteFill, { opacity: dormant && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       {active && (
-        <VideoView player={active === 'special' ? special : active === 'nose' ? nose : rp[active]} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+        <VideoView player={active === 'special' ? special : active === 'nose' ? nose : active === 'nose2' ? nose2 : rp[active]} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       )}
     </View>
   );
