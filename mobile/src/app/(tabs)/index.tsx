@@ -26,6 +26,9 @@ import { IC, ShowerIcon, BooksIcon, StretchIcon, ScrollIcon, SunIcon } from '@/u
 
 const BG = '#181009';
 const CREAM = '#f5efe3';
+// accounts that get the little cosmetic name flourish (soft purple glow + tulip).
+// Gated by auth user id so it only ever shows for these specific accounts.
+const VIP_UIDS = new Set<string>(['b0dea9f7-5111-48bd-9690-144a0f46cb9b']);
 const DIM = 'rgba(245,239,227,0.55)';
 const ACCENT = '#f0895f';
 const LEAF = '#7fc07a';
@@ -389,6 +392,8 @@ export default function Home() {
     ]).start();
   };
   const selfId = self?.id ?? 'self';
+  const authUid = useAuth((st) => st.userId);
+  const vipUser = !!authUid && VIP_UIDS.has(authUid); // cosmetic name flourish, me only
 
   const stage = STAGE_META[stageForStreak(s.streak, paired)];
   const day = s.createdAt ? Math.floor((now - s.createdAt) / (24 * HOUR)) + 1 : 1;
@@ -694,7 +699,8 @@ export default function Home() {
         <View style={styles.headerLeft}>
           <Text style={styles.greeting}>{greeting} 👋</Text>
           <Pressable style={styles.nameRow} onPress={() => router.push('/you')}>
-            <Text style={styles.name} numberOfLines={1}>{myName}</Text>
+            <Text style={[styles.name, vipUser && styles.nameVip]} numberOfLines={1}>{myName}</Text>
+            {vipUser && <Text style={styles.nameTulip}>🌷</Text>}
             <View style={styles.nameChev}>
               <Svg width={16} height={16} viewBox="0 0 24 24">
                 <Path d="M7 10l5 5 5-5" stroke={CREAM} strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
@@ -1207,6 +1213,12 @@ const styles = StyleSheet.create({
   greeting: { fontFamily: fonts.sans, fontSize: 15, color: CREAM },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 1 },
   name: { flexShrink: 1, fontFamily: fonts.serifSemibold, fontSize: 24, color: CREAM, letterSpacing: -0.3 },
+  // VIP flourish: a soft lavender tint + purple glow, plus a little tulip
+  nameVip: {
+    color: '#f1e9ff',
+    textShadowColor: 'rgba(170,120,246,0.95)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
+  },
+  nameTulip: { fontSize: 18 },
   nameChev: {
     width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(12,8,4,0.4)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.18)',
