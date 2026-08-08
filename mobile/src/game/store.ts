@@ -169,6 +169,7 @@ export const useBixi = create<Store>()(
         const now = Date.now();
         set({
           ...initialState(),
+          noseHintSeen: false, // every freshly-created Bixi gets the nose hint once
           bixiName: name?.trim() ? name.trim() : 'Bixi',
           relationshipKind: kind,
           keepers: [
