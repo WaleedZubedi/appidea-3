@@ -29,7 +29,8 @@ const MESSAGES = [
 
 export function BixiLoader() {
   const insets = useSafeAreaInsets();
-  const [idx, setIdx] = useState(0);
+  // random starting line, then a random (non-repeating) line each rotation
+  const [idx, setIdx] = useState(() => Math.floor(Math.random() * MESSAGES.length));
   const fade = useRef(new Animated.Value(0)).current;
   const d0 = useRef(new Animated.Value(0)).current;
   const d1 = useRef(new Animated.Value(0)).current;
@@ -40,7 +41,11 @@ export function BixiLoader() {
     Animated.timing(fade, { toValue: 1, duration: 400, useNativeDriver: true }).start();
     const t = setInterval(() => {
       Animated.timing(fade, { toValue: 0, duration: 280, useNativeDriver: true }).start(() => {
-        setIdx((i) => (i + 1) % MESSAGES.length);
+        setIdx((i) => {
+          let n = Math.floor(Math.random() * MESSAGES.length);
+          if (n === i) n = (n + 1) % MESSAGES.length; // avoid an immediate repeat
+          return n;
+        });
         Animated.timing(fade, { toValue: 1, duration: 280, useNativeDriver: true }).start();
       });
     }, 2400);

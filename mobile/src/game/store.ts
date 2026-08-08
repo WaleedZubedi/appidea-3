@@ -54,6 +54,9 @@ interface Store extends BixiState {
    * survives sign-out + reset so returning users skip straight to auth */
   seenIntro: boolean;
   markSeenIntro: () => void;
+  /** true once the one-time "poke his nose" hint has been shown on Home */
+  noseHintSeen: boolean;
+  markNoseHintSeen: () => void;
 
   // lifecycle
   createBixi: (mode: Mode, name: string, kind: RelationshipKind) => void;
@@ -159,6 +162,8 @@ export const useBixi = create<Store>()(
       notesReadAt: 0,
       seenIntro: false,
       markSeenIntro: () => set({ seenIntro: true }),
+      noseHintSeen: false,
+      markNoseHintSeen: () => set({ noseHintSeen: true }),
 
       createBixi: (mode, name, kind) => {
         const now = Date.now();

@@ -333,6 +333,25 @@ export default function Home() {
   // reaction relay: my ritual / care / arrival also play on my partner's phone
   const reactSend = useRef<((key: string) => void) | null>(null);
   const lastArrivalAt = useRef(0);
+
+  // one-time "poke his nose" hint — persisted, so it only ever appears once
+  const noseHintSeen = useBixi((st) => st.noseHintSeen);
+  const [noseHint, setNoseHint] = useState(false);
+  const noseHintFade = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (noseHintSeen) return;
+    const t = setTimeout(() => setNoseHint(true), 2000); // let Home settle first
+    return () => clearTimeout(t);
+  }, [noseHintSeen]);
+  useEffect(() => {
+    if (!noseHint) return;
+    useBixi.getState().markNoseHintSeen(); // mark immediately → never shows again
+    Animated.timing(noseHintFade, { toValue: 1, duration: 350, useNativeDriver: true }).start();
+    const t = setTimeout(() => {
+      Animated.timing(noseHintFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => setNoseHint(false));
+    }, 5000);
+    return () => clearTimeout(t);
+  }, [noseHint, noseHintFade]);
   // the "both keepers here" celebration — fire once per ~10s across every trigger
   // (my presence, the bloom moment, and my partner's broadcast can all land at once).
   const fireArrival = () => {
@@ -762,6 +781,14 @@ export default function Home() {
         ))}
       </View>
 
+      {noseHint && (
+        <Animated.View style={[styles.noseHintWrap, { opacity: noseHintFade }]} pointerEvents="none">
+          <View style={styles.noseHintPill}>
+            <Text style={styles.noseHintTxt}>psst… tap {s.bixiName}’s nose for trouble 😏</Text>
+          </View>
+        </Animated.View>
+      )}
+
       <DialogBubble dialog={dialog} onDone={() => setDialog(null)} />
 
       {/* bottom overlay — mood · tagline · one contextual action · stage footer */}
@@ -1146,6 +1173,14 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: BG },
   // invisible tap target over Bixi's face/nose (centred; ~40–56% of the height)
   noseHotspot: { position: 'absolute', top: '38%', left: '50%', marginLeft: -80, width: 160, height: 150 },
+  // one-time hint pill, tucked just under Bixi so it clearly points at him
+  noseHintWrap: { position: 'absolute', top: '54%', left: 24, right: 24, alignItems: 'center' },
+  noseHintPill: {
+    backgroundColor: 'rgba(20,12,6,0.82)', borderColor: 'rgba(245,239,227,0.18)', borderWidth: 1,
+    borderRadius: 20, paddingHorizontal: 16, paddingVertical: 9,
+    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
+  },
+  noseHintTxt: { fontFamily: fonts.sansSemibold, fontSize: 13, color: CREAM, textAlign: 'center' },
 
   bixiTapZone: { position: 'absolute', top: '20%', bottom: '34%', left: 96, right: 96 },
 
