@@ -95,7 +95,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!fontsLoaded) return;
     SplashScreen.hideAsync().catch(() => {});
-    const t = setTimeout(() => setMinShown(true), 1900);
+    const t = setTimeout(() => setMinShown(true), 3000);
     return () => clearTimeout(t);
   }, [fontsLoaded]);
 

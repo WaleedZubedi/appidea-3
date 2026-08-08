@@ -75,8 +75,7 @@ export function BixiLoader() {
         style={styles.bg}
         resizeMode="cover"
       />
-      <View style={styles.scrim} pointerEvents="none" />
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + 64 }]}>
+      <View style={[styles.bottom, { paddingBottom: insets.bottom + 48 }]}>
         <View style={styles.dots}>
           <Animated.View style={[styles.dot, dotStyle(d0)]} />
           <Animated.View style={[styles.dot, dotStyle(d1)]} />
@@ -93,15 +92,12 @@ export function BixiLoader() {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: BG },
   bg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
-  scrim: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, height: '22%',
-    backgroundColor: 'rgba(8,4,0,0.55)',
-  },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingHorizontal: 34 },
-  dots: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: LEAF },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingHorizontal: 40 },
+  dots: { flexDirection: 'row', gap: 6, marginBottom: 12 },
+  dot: { width: 5.5, height: 5.5, borderRadius: 3, backgroundColor: LEAF },
   msg: {
-    fontFamily: fonts.serif, fontSize: 16.5, color: CREAM, textAlign: 'center', lineHeight: 23,
-    textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6,
+    fontFamily: fonts.sans, fontSize: 13, color: CREAM, textAlign: 'center', lineHeight: 18,
+    letterSpacing: 0.2,
+    textShadowColor: 'rgba(0,0,0,0.85)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8,
   },
 });
