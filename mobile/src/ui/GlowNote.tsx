@@ -23,13 +23,15 @@ const LINE = 'rgba(245,239,227,0.14)';
 const ACCENT = '#f0895f';
 
 // Note paper colours. `paper` is the sticky background; `from`/`body` are the
-// darker inks that read on that paper. The stored note.color is the paper hex.
+// darker inks that read on that paper; `glow` is the breathing outline on Home.
+// The stored note.color is the paper hex.
 const NOTE_COLORS = [
-  { key: 'green', paper: '#c9e8a3', from: '#4d7a2b', body: '#2f4a1c' },
-  { key: 'purple', paper: '#d9c7f0', from: '#6a3fa0', body: '#3d2366' },
-  { key: 'pink', paper: '#f5c6d6', from: '#b0416a', body: '#6e2740' },
-  { key: 'blue', paper: '#bcdcf2', from: '#35688f', body: '#1f3f5c' },
-  { key: 'amber', paper: '#f5d8a8', from: '#a56a1e', body: '#6b4310' },
+  { key: 'green', paper: '#c9e8a3', from: '#4d7a2b', body: '#2f4a1c', glow: '#a8ec8e' },
+  { key: 'purple', paper: '#d9c7f0', from: '#6a3fa0', body: '#3d2366', glow: '#cbb0f7' },
+  { key: 'deeppurple', paper: '#b499e6', from: '#43217e', body: '#2a1456', glow: '#a877f5' },
+  { key: 'pink', paper: '#f5c6d6', from: '#b0416a', body: '#6e2740', glow: '#f7b3cd' },
+  { key: 'blue', paper: '#bcdcf2', from: '#35688f', body: '#1f3f5c', glow: '#a9d6f7' },
+  { key: 'amber', paper: '#f5d8a8', from: '#a56a1e', body: '#6b4310', glow: '#f6d79a' },
 ];
 const DEFAULT_NOTE_COLOR = NOTE_COLORS[0];
 const paletteFor = (color: string | null) =>
@@ -140,6 +142,8 @@ export function GlowNote({
     return () => loop.stop();
   }, [glow]);
   const glowOpacity = glow.interpolate({ inputRange: [0, 1], outputRange: unread ? [0.4, 0.85] : [0.15, 0.45] });
+  // the outline glow matches the colour of the note currently on the sticky
+  const glowColor = partnerNote ? paletteFor(partnerNote.color).glow : DEFAULT_NOTE_COLOR.glow;
 
   const openIt = () => { setSent(false); setSendErr(null); useBixi.getState().markNotesRead(); onOpen(); };
 
@@ -172,7 +176,7 @@ export function GlowNote({
     <>
       {/* a small tilted sticky note pinned on Home — soft glow invites a note */}
       <Pressable onPress={openIt} style={styles.noteWrap} hitSlop={8}>
-        <Animated.View style={[styles.noteGlow, { opacity: glowOpacity }]} pointerEvents="none" />
+        <Animated.View style={[styles.noteGlow, { opacity: glowOpacity, borderColor: glowColor, shadowColor: glowColor }]} pointerEvents="none" />
         <View style={[styles.sticky, partnerNote && { backgroundColor: paletteFor(partnerNote.color).paper }]}>
           {partnerNote ? (
             <>
