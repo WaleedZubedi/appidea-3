@@ -29,8 +29,7 @@ const CREAM = '#f5efe3';
 // accounts that get the little cosmetic name flourish (soft purple glow + tulip).
 // Gated by auth user id so it only ever shows for these specific accounts.
 const VIP_UIDS = new Set<string>([
-  'b0dea9f7-5111-48bd-9690-144a0f46cb9b', // wiwi (waleedzubedi28@gmail.com)
-  '384cc014-d760-493d-9566-3d4030d93539', // Waleed2 (emailwaleed84@gmail.com)
+  '22a4b7c0-87bd-4606-85d7-d15312137ccd', // mimii (salmabohudail@gmail.com)
 ]);
 const DIM = 'rgba(245,239,227,0.55)';
 const ACCENT = '#f0895f';
