@@ -16,7 +16,7 @@ import { GlowNote } from '@/ui/GlowNote';
 import { actBothHere, actCare, actClaim, actInvite, actRevive } from '@/game/actions';
 import { subscribe } from '@/game/sync';
 import { invitePreview, presenceForPair, reactionChannel, type InvitePreview } from '@/lib/api';
-import { IS_ONLINE, UNIVERSAL_LINK_HOST } from '@/lib/config';
+import { DEV_TOOLS, IS_ONLINE, UNIVERSAL_LINK_HOST } from '@/lib/config';
 import { enableNotifications } from '@/lib/push';
 import { track } from '@/lib/analytics';
 import { useAuth } from '@/lib/session';
@@ -98,6 +98,16 @@ const NOSE_LINES = [
   'excuse you?!',
   'i felt that. rude.',
   'stop poking me, please 😤',
+];
+// he only "falls for" the poke once every couple hours — after that he's wise to
+// it: no animation, just a smug little line while the idle keeps playing.
+// (~2h in production; ~20s on dev/preview builds so both states are testable.)
+const NOSE_COOLDOWN_MS = DEV_TOOLS ? 20 * 1000 : 2 * 60 * 60 * 1000;
+const NOSE_COOLDOWN_LINES = [
+  'i saw that coming ahaha',
+  'nice try. i saw that one 😏',
+  'too slow, i felt it coming.',
+  'ha! not falling for it again.',
 ];
 // shuffle-bag per bucket: hands out every line once before reshuffling → feels fresh, still reuses
 const _bags: Record<string, number[]> = {};
@@ -504,11 +514,19 @@ export default function Home() {
     }).catch(() => {});
   };
 
-  // Poke his nose → grumpy clip + an annoyed line. PURELY COSMETIC: it only
-  // sets the local reaction/dialog (no noteAction, no actCare) so mood, vitals,
-  // streak and the partner relay are all untouched.
+  // Poke his nose → grumpy clip + an annoyed line, but only once every ~2h.
+  // While on cooldown he just smirks ("i saw that coming") and the idle keeps
+  // playing — no animation, no timer shown. PURELY COSMETIC: the only state it
+  // touches is the local reaction/dialog + a persisted timestamp (actionAt.nose,
+  // which nothing else reads) — mood, vitals, streak and the relay are untouched.
   const pokeNose = () => {
     tapHaptic();
+    const last = useBixi.getState().actionAt?.['nose'] ?? 0;
+    if (Date.now() - last < NOSE_COOLDOWN_MS) {
+      showDialog(nextLine('nose_cd', NOSE_COOLDOWN_LINES)); // smug, idle keeps playing
+      return;
+    }
+    useBixi.getState().noteAction('nose'); // start the cooldown (persisted timestamp)
     setReaction({ key: 'nose', at: Date.now() });
     showDialog(nextLine('nose', NOSE_LINES));
   };
