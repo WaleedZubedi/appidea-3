@@ -15,6 +15,7 @@ import { fonts } from '@/theme';
 import { useBixi } from '@/game/store';
 import { addNote, fetchNotes, subscribeToNotes, type Note } from '@/lib/api';
 import { track } from '@/lib/analytics';
+import { DEV_TOOLS } from '@/lib/config';
 
 const CREAM = '#f5efe3';
 const DIM = 'rgba(245,239,227,0.55)';
@@ -35,7 +36,9 @@ const paletteFor = (color: string | null) =>
   NOTE_COLORS.find((c) => c.paper.toLowerCase() === (color ?? '').toLowerCase()) ?? DEFAULT_NOTE_COLOR;
 
 const NOTE_TTL_MS = 24 * 60 * 60 * 1000; // a note stays for 24h (or until a newer one replaces it)
-const NOTE_COOLDOWN_MS = 2 * 60 * 60 * 1000; // one note per keeper every 2h
+// one note per keeper every 2h in production; ~5s on dev/preview builds so the
+// colour feature is testable without waiting (DEV_TOOLS is false in production)
+const NOTE_COOLDOWN_MS = DEV_TOOLS ? 5 * 1000 : 2 * 60 * 60 * 1000;
 const MAX_LEN = 100;
 
 function countdown(ms: number): string {
