@@ -715,25 +715,25 @@ export default function Home() {
         <View style={styles.headerLeft}>
           <Text style={styles.greeting}>{greeting} 👋</Text>
           <Pressable style={styles.nameRow} onPress={() => router.push('/you')}>
-            <View style={styles.nameWrap}>
-              <Text style={[styles.name, vipUser && styles.nameVip]} numberOfLines={1}>{myName}</Text>
-              {vipUser && (
-                <Animated.Image
-                  source={require('../../../assets/images/tulip.png')}
-                  resizeMode="contain"
-                  style={[
-                    styles.nameTulipImg,
-                    { transform: [{ rotate: tulipSway.interpolate({ inputRange: [0, 1], outputRange: ['-6deg', '0deg'] }) }] },
-                  ]}
-                />
-              )}
-            </View>
+            <Text style={[styles.name, vipUser && styles.nameVip]} numberOfLines={1}>{myName}</Text>
             <View style={styles.nameChev}>
               <Svg width={16} height={16} viewBox="0 0 24 24">
                 <Path d="M7 10l5 5 5-5" stroke={CREAM} strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
               </Svg>
             </View>
           </Pressable>
+
+          {/* VIP tulip — tucked under the name, above the mood box, gently swaying */}
+          {vipUser && (
+            <Animated.Image
+              source={require('../../../assets/images/tulip.png')}
+              resizeMode="contain"
+              style={[
+                styles.nameTulipImg,
+                { transform: [{ rotate: tulipSway.interpolate({ inputRange: [0, 1], outputRange: ['-6deg', '0deg'] }) }] },
+              ]}
+            />
+          )}
 
           {/* mood status — ring gauge (%), "{name}'s mood" + state, and a ? for help */}
           <View style={styles.moodCard}>
@@ -1245,9 +1245,8 @@ const styles = StyleSheet.create({
     color: '#f1e9ff',
     textShadowColor: 'rgba(170,120,246,0.95)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
   },
-  nameWrap: { position: 'relative', justifyContent: 'center' },
-  // real tulip laid sideways across the top of the name, flower head at the end
-  nameTulipImg: { position: 'absolute', width: 92, height: 35, top: -13, right: -10, pointerEvents: 'none' },
+  // small real tulip, tucked under the name and above the mood box
+  nameTulipImg: { width: 46, height: 18, marginTop: 3, marginBottom: 3, marginLeft: 2, pointerEvents: 'none' },
   nameChev: {
     width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(12,8,4,0.4)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.18)',
