@@ -333,6 +333,15 @@ export default function Auth() {
               </LinearGradient>
             </Pressable>
 
+            {/* switch sign in <-> create account, right under the CTA so it's
+                never buried below the fold */}
+            <View style={styles.switchRow}>
+              <Txt style={styles.switchText}>{isUp ? 'Already have an account? ' : 'New here? '}</Txt>
+              <Pressable onPress={() => { setErr(null); setNotice(null); setMode(isUp ? 'in' : 'up'); }} hitSlop={8}>
+                <Txt style={styles.switchLink}>{isUp ? 'Sign in' : 'Create one'}</Txt>
+              </Pressable>
+            </View>
+
             {/* ── social sign-in ── */}
             {(Platform.OS === 'ios' && appleAvailable) || GOOGLE_SIGNIN ? (
               <View style={styles.orRow}>
@@ -363,13 +372,6 @@ export default function Auth() {
                 <Txt style={styles.googleTxt}>Continue with Google</Txt>
               </Pressable>
             ) : null}
-
-            <View style={styles.switchRow}>
-              <Txt style={styles.switchText}>{isUp ? 'Already have an account? ' : 'New here? '}</Txt>
-              <Pressable onPress={() => { setErr(null); setNotice(null); setMode(isUp ? 'in' : 'up'); }} hitSlop={8}>
-                <Txt style={styles.switchLink}>{isUp ? 'Sign in' : 'Create one'}</Txt>
-              </Pressable>
-            </View>
 
             <Txt style={styles.legalLine}>
               By continuing you agree to our{' '}
