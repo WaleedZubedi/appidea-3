@@ -67,6 +67,7 @@ export function GlowNote({
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [sendErr, setSendErr] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   const [reported, setReported] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -84,20 +85,13 @@ export function GlowNote({
     return () => clearInterval(t);
   }, []);
 
-  // the partner's still-alive note (within the last 6h), unless it's been reported
+  // the partner's still-alive note (within the last 24h), unless it's been
+  // reported. You never see your OWN note on your home — only your partner's,
+  // in whatever colour they chose. You get a "sent" confirmation instead.
   const partnerNote = useMemo(
     () => notes.find((n) => n.author_id !== selfId && !reported.has(n.id) && now - new Date(n.created_at).getTime() < NOTE_TTL_MS) ?? null,
     [notes, selfId, now, reported]
   );
-
-  // the newest live note in the pair — yours OR theirs. The home sticky shows
-  // this so you see your own note (in its colour) the instant you send it, and
-  // it flips to your partner's the moment they reply.
-  const latestNote = useMemo(
-    () => notes.find((n) => !reported.has(n.id) && now - new Date(n.created_at).getTime() < NOTE_TTL_MS) ?? null,
-    [notes, now, reported]
-  );
-  const latestMine = !!latestNote && latestNote.author_id === selfId;
 
   // Report an objectionable note (Apple UGC 1.2): log it, then hide it. Since a
   // note is 1:1 between two paired people, reporting also offers to unpair.
@@ -144,7 +138,7 @@ export function GlowNote({
   }, [glow]);
   const glowOpacity = glow.interpolate({ inputRange: [0, 1], outputRange: unread ? [0.4, 0.85] : [0.15, 0.45] });
 
-  const openIt = () => { useBixi.getState().markNotesRead(); onOpen(); };
+  const openIt = () => { setSent(false); setSendErr(null); useBixi.getState().markNotesRead(); onOpen(); };
 
   const send = async () => {
     const body = text.trim();
@@ -156,6 +150,10 @@ export function GlowNote({
       setText('');
       const n = await fetchNotes(pairId);
       setNotes(n);
+      // you don't see your own note on your home, so confirm it landed, then
+      // gently close the composer
+      setSent(true);
+      setTimeout(() => { setSent(false); onClose(); }, 1500);
     } catch (e) {
       const m = (e as { message?: string })?.message ?? '';
       setSendErr(m.includes('note_cooldown')
@@ -172,11 +170,11 @@ export function GlowNote({
       {/* a small tilted sticky note pinned on Home — soft glow invites a note */}
       <Pressable onPress={openIt} style={styles.noteWrap} hitSlop={8}>
         <Animated.View style={[styles.noteGlow, { opacity: glowOpacity }]} pointerEvents="none" />
-        <View style={[styles.sticky, latestNote && { backgroundColor: paletteFor(latestNote.color).paper }]}>
-          {latestNote ? (
+        <View style={[styles.sticky, partnerNote && { backgroundColor: paletteFor(partnerNote.color).paper }]}>
+          {partnerNote ? (
             <>
-              <Text style={[styles.stickyFrom, { color: paletteFor(latestNote.color).from }]} numberOfLines={1}>{latestMine ? 'your note' : `from ${partnerName}`}</Text>
-              <Text style={[styles.stickyBody, { color: paletteFor(latestNote.color).body }]} numberOfLines={3}>{latestNote.body}</Text>
+              <Text style={[styles.stickyFrom, { color: paletteFor(partnerNote.color).from }]} numberOfLines={1}>from {partnerName}</Text>
+              <Text style={[styles.stickyBody, { color: paletteFor(partnerNote.color).body }]} numberOfLines={3}>{partnerNote.body}</Text>
             </>
           ) : (
             <Text style={styles.stickyPlaceholder} numberOfLines={2}>leave a note…</Text>
@@ -234,7 +232,9 @@ export function GlowNote({
                 <Text style={styles.counter}>{text.length}/{MAX_LEN}</Text>
               </View>
 
-              {sendErr ? (
+              {sent ? (
+                <Text style={[styles.rules, { color: '#7fc07a' }]}>Sent 💌 {partnerName} will see it on their home</Text>
+              ) : sendErr ? (
                 <Text style={styles.err}>{sendErr}</Text>
               ) : (
                 <Text style={styles.rules}>
@@ -244,10 +244,10 @@ export function GlowNote({
 
               <Pressable
                 onPress={send}
-                disabled={!text.trim() || busy || locked}
-                style={({ pressed }) => [styles.sendBtn, (!text.trim() || busy || locked) && styles.sendOff, pressed && { opacity: 0.9 }]}
+                disabled={!text.trim() || busy || locked || sent}
+                style={({ pressed }) => [styles.sendBtn, (!text.trim() || busy || locked || sent) && styles.sendOff, pressed && { opacity: 0.9 }]}
               >
-                {busy ? <ActivityIndicator color="#1a120a" /> : <Text style={styles.sendTxt}>Send it</Text>}
+                {busy ? <ActivityIndicator color="#1a120a" /> : <Text style={styles.sendTxt}>{sent ? 'Sent 💌' : 'Send it'}</Text>}
               </Pressable>
               <Pressable onPress={onClose} style={styles.cancel} hitSlop={8}>
                 <Text style={styles.cancelTxt}>Close</Text>
