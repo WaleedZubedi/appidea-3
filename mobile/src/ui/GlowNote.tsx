@@ -90,6 +90,15 @@ export function GlowNote({
     [notes, selfId, now, reported]
   );
 
+  // the newest live note in the pair — yours OR theirs. The home sticky shows
+  // this so you see your own note (in its colour) the instant you send it, and
+  // it flips to your partner's the moment they reply.
+  const latestNote = useMemo(
+    () => notes.find((n) => !reported.has(n.id) && now - new Date(n.created_at).getTime() < NOTE_TTL_MS) ?? null,
+    [notes, now, reported]
+  );
+  const latestMine = !!latestNote && latestNote.author_id === selfId;
+
   // Report an objectionable note (Apple UGC 1.2): log it, then hide it. Since a
   // note is 1:1 between two paired people, reporting also offers to unpair.
   const reportNote = (note: Note) => {
@@ -163,11 +172,11 @@ export function GlowNote({
       {/* a small tilted sticky note pinned on Home — soft glow invites a note */}
       <Pressable onPress={openIt} style={styles.noteWrap} hitSlop={8}>
         <Animated.View style={[styles.noteGlow, { opacity: glowOpacity }]} pointerEvents="none" />
-        <View style={[styles.sticky, partnerNote && { backgroundColor: paletteFor(partnerNote.color).paper }]}>
-          {partnerNote ? (
+        <View style={[styles.sticky, latestNote && { backgroundColor: paletteFor(latestNote.color).paper }]}>
+          {latestNote ? (
             <>
-              <Text style={[styles.stickyFrom, { color: paletteFor(partnerNote.color).from }]} numberOfLines={1}>from {partnerName}</Text>
-              <Text style={[styles.stickyBody, { color: paletteFor(partnerNote.color).body }]} numberOfLines={3}>{partnerNote.body}</Text>
+              <Text style={[styles.stickyFrom, { color: paletteFor(latestNote.color).from }]} numberOfLines={1}>{latestMine ? 'your note' : `from ${partnerName}`}</Text>
+              <Text style={[styles.stickyBody, { color: paletteFor(latestNote.color).body }]} numberOfLines={3}>{latestNote.body}</Text>
             </>
           ) : (
             <Text style={styles.stickyPlaceholder} numberOfLines={2}>leave a note…</Text>

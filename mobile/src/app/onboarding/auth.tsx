@@ -124,6 +124,7 @@ export default function Auth() {
   };
 
   const afterAuth = async () => {
+    useBixi.getState().markSeenIntro();
     const uid = useAuth.getState().userId;
     if (uid) identifyUser(uid, { email: email.trim().toLowerCase() });
     track(isUp ? 'signed_up' : 'signed_in');
@@ -180,6 +181,7 @@ export default function Auth() {
 
   // OAuth users may be new OR returning → always hydrate to route correctly
   const afterOAuth = async () => {
+    useBixi.getState().markSeenIntro();
     const uid = useAuth.getState().userId;
     if (uid) identifyUser(uid);
     track('signed_in');

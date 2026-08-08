@@ -50,6 +50,10 @@ interface Store extends BixiState {
   actionAt: Record<string, number>;
   /** epoch this device last read the shared notes → drives the "left you a note" hint */
   notesReadAt: number;
+  /** true once the intro walkthrough has been seen (or the user has signed in);
+   * survives sign-out + reset so returning users skip straight to auth */
+  seenIntro: boolean;
+  markSeenIntro: () => void;
 
   // lifecycle
   createBixi: (mode: Mode, name: string, kind: RelationshipKind) => void;
@@ -153,6 +157,8 @@ export const useBixi = create<Store>()(
       lastStreakDayAt: 0,
       actionAt: {},
       notesReadAt: 0,
+      seenIntro: false,
+      markSeenIntro: () => set({ seenIntro: true }),
 
       createBixi: (mode, name, kind) => {
         const now = Date.now();

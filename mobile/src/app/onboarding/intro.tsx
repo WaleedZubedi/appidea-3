@@ -8,6 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { fonts } from '@/theme';
 import { IS_ONLINE } from '@/lib/config';
+import { useBixi } from '@/game/store';
 
 const CREAM = '#f5efe3';
 const ACCENT = '#f0895f';
@@ -23,7 +24,10 @@ export default function Intro() {
   const [i, setI] = useState(0);
   const last = i === SLIDES.length - 1;
   const slide = SLIDES[i];
-  const done = () => router.push(IS_ONLINE ? '/onboarding/auth' : '/onboarding/gate');
+  const done = () => {
+    useBixi.getState().markSeenIntro();
+    router.push(IS_ONLINE ? '/onboarding/auth' : '/onboarding/gate');
+  };
   const next = () => (last ? done() : setI(i + 1));
 
   return (

@@ -265,7 +265,7 @@ export default function You() {
                   onPress: async () => {
                     await useAuth.getState().signOut();
                     s.reset();
-                    router.replace('/onboarding/intro');
+                    router.replace('/onboarding/auth'); // returning user → straight to sign in/up, no walkthrough
                   },
                 },
               ]);
