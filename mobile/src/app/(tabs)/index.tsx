@@ -715,20 +715,19 @@ export default function Home() {
         <View style={styles.headerLeft}>
           <Text style={styles.greeting}>{greeting} 👋</Text>
           <Pressable style={styles.nameRow} onPress={() => router.push('/you')}>
-            <Text style={[styles.name, vipUser && styles.nameVip]} numberOfLines={1}>{myName}</Text>
-            {vipUser && (
-              <Animated.Text
-                style={[
-                  styles.nameTulip,
-                  { transform: [
-                      { translateY: 3 }, // drop to the baseline so it rests on the word
-                      { rotate: tulipSway.interpolate({ inputRange: [0, 1], outputRange: ['-22deg', '-9deg'] }) },
-                    ] },
-                ]}
-              >
-                🌷
-              </Animated.Text>
-            )}
+            <View style={styles.nameWrap}>
+              <Text style={[styles.name, vipUser && styles.nameVip]} numberOfLines={1}>{myName}</Text>
+              {vipUser && (
+                <Animated.Image
+                  source={require('../../../assets/images/tulip.png')}
+                  resizeMode="contain"
+                  style={[
+                    styles.nameTulipImg,
+                    { transform: [{ rotate: tulipSway.interpolate({ inputRange: [0, 1], outputRange: ['-6deg', '0deg'] }) }] },
+                  ]}
+                />
+              )}
+            </View>
             <View style={styles.nameChev}>
               <Svg width={16} height={16} viewBox="0 0 24 24">
                 <Path d="M7 10l5 5 5-5" stroke={CREAM} strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
@@ -1246,10 +1245,9 @@ const styles = StyleSheet.create({
     color: '#f1e9ff',
     textShadowColor: 'rgba(170,120,246,0.95)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
   },
-  nameTulip: {
-    fontSize: 21, marginLeft: -5, // tuck it in so it leans on the last letter
-    textShadowColor: 'rgba(170,120,246,0.9)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 9,
-  },
+  nameWrap: { position: 'relative', justifyContent: 'center' },
+  // real tulip laid sideways across the top of the name, flower head at the end
+  nameTulipImg: { position: 'absolute', width: 92, height: 35, top: -13, right: -10, pointerEvents: 'none' },
   nameChev: {
     width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(12,8,4,0.4)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.18)',
