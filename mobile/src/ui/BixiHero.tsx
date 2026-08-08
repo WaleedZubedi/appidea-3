@@ -77,6 +77,8 @@ const RITUAL: { src: number; ms: number }[] = [
   { src: require('../../assets/bixi/ritual6.mp4'), ms: 5042 + 120 },
 ];
 const BOTH_HERE = { src: require('../../assets/bixi/both_here.mp4'), ms: 7042 + 120 };
+// purely-cosmetic "poke his nose" reaction — one mood-independent clip (7.04s)
+const NOSE = { src: require('../../assets/bixi/nose.mp4'), ms: 7042 + 120 };
 
 export function BixiHero({
   mood,
@@ -106,6 +108,8 @@ export function BixiHero({
   const rp: Record<string, typeof water> = { water, pet, feed, feed2, read, shower, stretch, scroll, sun };
   // shared player for the rare ritual / both-here clips (source swapped on fire)
   const special = useVideoPlayer(RITUAL[0].src, (p) => { p.loop = false; p.muted = true; });
+  // dedicated preloaded player for the cosmetic nose-poke clip (mood-independent)
+  const nose = useVideoPlayer(NOSE.src, (p) => { p.loop = false; p.muted = true; });
 
   const activeBase = happy ? happyBase : dormant ? dormantBase : sadBase;
 
@@ -179,6 +183,26 @@ export function BixiHero({
       return;
     }
 
+    // ── NOSE poke: cosmetic, mood-independent, its own preloaded player. Plays
+    // instantly and hands back to the idle at frame 0 like any other reaction.
+    if (reaction.key === 'nose') {
+      try {
+        activeBase.pause();
+        activeBase.currentTime = 0; // park idle at frame 0 underneath
+        nose.currentTime = 0;
+        nose.play();
+        setActive('nose');
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => {
+          try { activeBase.currentTime = 0; activeBase.play(); } catch {}
+          setActive(null);
+        }, NOSE.ms);
+      } catch {
+        setActive(null);
+      }
+      return;
+    }
+
     // ── ACTION reaction: the player is ALREADY preloaded → play instantly, no
     // load, no freeze, ends on idle's frame 0 → zero cut. (Original behaviour.)
     const keys = ACTION_KEYS[reaction.key];
@@ -212,7 +236,7 @@ export function BixiHero({
       <VideoView player={sadBase} style={[StyleSheet.absoluteFill, { opacity: !happy && !dormant && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       <VideoView player={dormantBase} style={[StyleSheet.absoluteFill, { opacity: dormant && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       {active && (
-        <VideoView player={active === 'special' ? special : rp[active]} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+        <VideoView player={active === 'special' ? special : active === 'nose' ? nose : rp[active]} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       )}
     </View>
   );

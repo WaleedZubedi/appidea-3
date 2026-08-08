@@ -91,6 +91,14 @@ const BOTH_HERE_SAD_LINES = [
   'together — maybe i’ll be okay.', 'you both came. that means a lot.', 'a little brighter with you both here.',
   'it’s easier with the two of you.', 'you’re here together. i feel it.',
 ];
+// purely-cosmetic nose-poke: he gets (adorably) annoyed. No mood effect at all.
+const NOSE_LINES = [
+  'hey. that’s my nose.',
+  'boop me again, i dare you.',
+  'excuse you?!',
+  'i felt that. rude.',
+  'stop poking me, please 😤',
+];
 // shuffle-bag per bucket: hands out every line once before reshuffling → feels fresh, still reuses
 const _bags: Record<string, number[]> = {};
 function nextLine(bucket: string, arr: string[]): string {
@@ -496,6 +504,15 @@ export default function Home() {
     }).catch(() => {});
   };
 
+  // Poke his nose → grumpy clip + an annoyed line. PURELY COSMETIC: it only
+  // sets the local reaction/dialog (no noteAction, no actCare) so mood, vitals,
+  // streak and the partner relay are all untouched.
+  const pokeNose = () => {
+    tapHaptic();
+    setReaction({ key: 'nose', at: Date.now() });
+    showDialog(nextLine('nose', NOSE_LINES));
+  };
+
   const askNotifications = () => {
     Alert.alert(
       `Get reminded when ${s.bixiName} needs you`,
@@ -630,6 +647,11 @@ export default function Home() {
     <View style={styles.root}>
       <StatusBar style="light" />
       <BixiHero stage={s.growthStage} mood={moodState} reaction={reaction} />
+
+      {/* cosmetic nose-poke hotspot over Bixi's face — grumpy clip + line, no
+          mood change. Sits above the video; nothing else is centred here, and
+          any panel/modal renders later so it blocks this while open. */}
+      <Pressable style={styles.noseHotspot} onPress={pokeNose} hitSlop={4} accessibilityLabel="Boop Bixi's nose" />
 
       <SafeAreaView edges={['top']} style={styles.header} pointerEvents="box-none">
         <View style={styles.headerLeft}>
@@ -1104,6 +1126,8 @@ const styles = StyleSheet.create({
   streakStatNum: { fontFamily: fonts.serifSemibold, fontSize: 22, color: CREAM },
   streakStatLbl: { fontFamily: fonts.sans, fontSize: 11, color: DIM, marginTop: 2 },
   root: { flex: 1, backgroundColor: BG },
+  // invisible tap target over Bixi's face/nose (centred; ~40–56% of the height)
+  noseHotspot: { position: 'absolute', top: '38%', left: '50%', marginLeft: -80, width: 160, height: 150 },
 
   bixiTapZone: { position: 'absolute', top: '20%', bottom: '34%', left: 96, right: 96 },
 
