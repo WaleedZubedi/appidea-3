@@ -397,6 +397,19 @@ export default function Home() {
   const selfId = self?.id ?? 'self';
   const authUid = useAuth((st) => st.userId);
   const vipUser = !!authUid && VIP_UIDS.has(authUid); // cosmetic name flourish, me only
+  // the VIP tulip gently leans + sways against the name, like it's resting on it
+  const tulipSway = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!vipUser) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(tulipSway, { toValue: 1, duration: 2600, useNativeDriver: true }),
+        Animated.timing(tulipSway, { toValue: 0, duration: 2600, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [vipUser, tulipSway]);
 
   const stage = STAGE_META[stageForStreak(s.streak, paired)];
   const day = s.createdAt ? Math.floor((now - s.createdAt) / (24 * HOUR)) + 1 : 1;
@@ -703,7 +716,19 @@ export default function Home() {
           <Text style={styles.greeting}>{greeting} 👋</Text>
           <Pressable style={styles.nameRow} onPress={() => router.push('/you')}>
             <Text style={[styles.name, vipUser && styles.nameVip]} numberOfLines={1}>{myName}</Text>
-            {vipUser && <Text style={styles.nameTulip}>🌷</Text>}
+            {vipUser && (
+              <Animated.Text
+                style={[
+                  styles.nameTulip,
+                  { transform: [
+                      { translateY: 3 }, // drop to the baseline so it rests on the word
+                      { rotate: tulipSway.interpolate({ inputRange: [0, 1], outputRange: ['-22deg', '-9deg'] }) },
+                    ] },
+                ]}
+              >
+                🌷
+              </Animated.Text>
+            )}
             <View style={styles.nameChev}>
               <Svg width={16} height={16} viewBox="0 0 24 24">
                 <Path d="M7 10l5 5 5-5" stroke={CREAM} strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
@@ -1221,7 +1246,10 @@ const styles = StyleSheet.create({
     color: '#f1e9ff',
     textShadowColor: 'rgba(170,120,246,0.95)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12,
   },
-  nameTulip: { fontSize: 18 },
+  nameTulip: {
+    fontSize: 21, marginLeft: -5, // tuck it in so it leans on the last letter
+    textShadowColor: 'rgba(170,120,246,0.9)', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 9,
+  },
   nameChev: {
     width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(12,8,4,0.4)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.18)',
