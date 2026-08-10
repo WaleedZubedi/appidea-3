@@ -68,7 +68,13 @@
           }
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-notifications",
+        {
+          "color": "#e0703f"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false,
