@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "423831593676",
+    "project_id": "bixi-b0fc6",
+    "storage_bucket": "bixi-b0fc6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:423831593676:android:967da2b65adfdc14da5869",
+        "android_client_info": {
+          "package_name": "world.bixi.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDRTJh2LwCaw4v_8shkoj2ayCGlwQMigjk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

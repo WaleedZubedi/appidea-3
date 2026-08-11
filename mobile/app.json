@@ -21,6 +21,7 @@
     },
     "android": {
       "package": "world.bixi.app",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#274206",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
