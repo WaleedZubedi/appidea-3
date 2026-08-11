@@ -164,7 +164,7 @@
   var state={data:null, view:localStorage.getItem(VIEW_KEY)||'grid', q:'', nq:'', tab:localStorage.getItem('bixi_admin_tab')||'users',
     series:JSON.parse(localStorage.getItem(SERIES_KEY)||'{"total":true,"signups":true,"active":true,"care":false,"notes":false}')};
 
-  var DEMO={"generated_at":"2026-08-04T09:00:00Z","totals":{"users":12,"active_7d":7,"active_30d":9,"new_7d":5,"paired":6,"solo":6,"care_events":38,"notes":2,"deletions_30d":1},
+  var DEMO={"generated_at":"2026-08-04T09:00:00Z","totals":{"users":12,"new_24h":2,"active_24h":3,"active_7d":7,"active_30d":9,"new_7d":5,"paired":6,"solo":6,"care_events":38,"notes":2,"deletions_30d":1},
    "series":{
      "daily":[
       {"d":"2026-07-24","signups":1,"total":1,"care":2,"notes":0,"active":1},{"d":"2026-07-25","signups":1,"total":2,"care":3,"notes":0,"active":2},
@@ -311,6 +311,8 @@
     var d=state.data,t=d.totals;
     var KPI=[
       ['users','Total','Everyone who has created an account.',0],
+      ['new_24h','New 24h','Accounts created in the last 24 hours.',1],
+      ['active_24h','Active 24h','Users with any activity (care, note, or sign-in) in the last 24 hours.',1],
       ['active_7d','Active 7d','Users with any activity (care, note, or sign-in) in the last 7 days.',1],
       ['new_7d','New 7d','Accounts created in the last 7 days.',1],
       ['paired','Paired','Users connected with a partner.',0],
