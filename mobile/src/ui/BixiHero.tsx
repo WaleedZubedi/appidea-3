@@ -28,9 +28,11 @@ import { StyleSheet, View } from 'react-native';
 import type { GrowthStage, MoodState } from '@/game/types';
 
 const HAPPY_POSTER = require('../../assets/bixi/idle_poster.jpg');
+const UP_POSTER = require('../../assets/bixi/up_idle_poster.jpg');
 const SAD_POSTER = require('../../assets/bixi/sad_poster.jpg');
 const DORMANT_POSTER = require('../../assets/bixi/dormant_poster.jpg');
 const IDLE = require('../../assets/bixi/idle_happy.mp4');
+const UP_IDLE = require('../../assets/bixi/up_idle.mp4');
 const SAD_IDLE = require('../../assets/bixi/sad_idle.mp4');
 const DORMANT_IDLE = require('../../assets/bixi/dormant_idle.mp4');
 
@@ -59,6 +61,21 @@ const SAD: Record<string, { src: number; ms: number }> = {
   sun: { src: require('../../assets/bixi/sad_sun.mp4'), ms: 6042 + 120 },
 };
 
+// UPGRADED skin — happy set only (idle + 8 actions). Unlocked at a 10-day streak,
+// shared across the pair. Sad/dormant/ritual/nose fall back to the original clips.
+// feed2 reuses the single upgraded feed clip. Durations probed from the files.
+const HAPPY_UP: Record<string, { src: number; ms: number }> = {
+  water: { src: require('../../assets/bixi/up_water.mp4'), ms: 5042 + 120 },
+  pet: { src: require('../../assets/bixi/up_pet.mp4'), ms: 5042 + 120 },
+  feed: { src: require('../../assets/bixi/up_feed.mp4'), ms: 5042 + 120 },
+  feed2: { src: require('../../assets/bixi/up_feed.mp4'), ms: 5042 + 120 },
+  read: { src: require('../../assets/bixi/up_read.mp4'), ms: 6042 + 120 },
+  shower: { src: require('../../assets/bixi/up_shower.mp4'), ms: 6042 + 120 },
+  stretch: { src: require('../../assets/bixi/up_stretch.mp4'), ms: 5042 + 120 },
+  scroll: { src: require('../../assets/bixi/up_scroll.mp4'), ms: 5042 + 120 },
+  sun: { src: require('../../assets/bixi/up_sun.mp4'), ms: 5042 + 120 },
+};
+
 // action key → reaction-clip keys to randomize between. (Read's key is `books`.)
 const ACTION_KEYS: Record<string, string[]> = {
   water: ['water'], pet: ['pet'], feed: ['feed', 'feed2'], books: ['read'],
@@ -81,19 +98,26 @@ const BOTH_HERE = { src: require('../../assets/bixi/both_here.mp4'), ms: 7042 + 
 // at random on each poke (grumpy stare 7.04s / nose wipe 5.04s)
 const NOSE = { src: require('../../assets/bixi/nose.mp4'), ms: 7042 + 120 };
 const NOSE2 = { src: require('../../assets/bixi/nose2.mp4'), ms: 5042 + 120 };
+// gift delivery clips (mood-independent) — played when a gift arrives
+const HUG = { src: require('../../assets/bixi/hug.mp4'), ms: 6042 + 120 };
+const FLOWER = { src: require('../../assets/bixi/flower.mp4'), ms: 5042 + 120 };
 
 export function BixiHero({
   mood,
   reaction,
+  upgraded = false,
 }: {
   stage: GrowthStage;
   mood: MoodState;
   reaction?: { key: string; at: number } | null;
+  upgraded?: boolean;
 }) {
   const happy = mood === 'content' || mood === 'thriving';
   const dormant = mood === 'dormant';
+  // the happy set becomes the upgraded set when the skin is on
+  const happySet = upgraded ? HAPPY_UP : HAPPY;
 
-  const happyBase = useVideoPlayer(IDLE, (p) => { p.loop = true; p.muted = true; });
+  const happyBase = useVideoPlayer(upgraded ? UP_IDLE : IDLE, (p) => { p.loop = true; p.muted = true; });
   const sadBase = useVideoPlayer(SAD_IDLE, (p) => { p.loop = true; p.muted = true; });
   const dormantBase = useVideoPlayer(DORMANT_IDLE, (p) => { p.loop = true; p.muted = true; });
 
@@ -113,6 +137,8 @@ export function BixiHero({
   // dedicated preloaded players for the two cosmetic nose-poke clips (mood-independent)
   const nose = useVideoPlayer(NOSE.src, (p) => { p.loop = false; p.muted = true; });
   const nose2 = useVideoPlayer(NOSE2.src, (p) => { p.loop = false; p.muted = true; });
+  const hug = useVideoPlayer(HUG.src, (p) => { p.loop = false; p.muted = true; });
+  const flower = useVideoPlayer(FLOWER.src, (p) => { p.loop = false; p.muted = true; });
 
   const activeBase = happy ? happyBase : dormant ? dormantBase : sadBase;
 
@@ -129,14 +155,24 @@ export function BixiHero({
   // on the main thread was THE freeze — it fired whenever the daily ritual (or
   // any care) bumped the mood across the happy/sad line, locking both phones for
   // seconds. Async loads them off-thread; the idle keeps playing meanwhile.
-  const loadedHappy = useRef(true);
+  const loadedMode = useRef('true:false'); // players init with the original happy set
   useEffect(() => {
-    if (loadedHappy.current === happy) return;
-    loadedHappy.current = happy;
-    const set = happy ? HAPPY : SAD;
+    const mode = `${happy}:${upgraded}`;
+    if (loadedMode.current === mode) return;
+    loadedMode.current = mode;
+    const set = happy ? happySet : SAD;
     Object.keys(set).forEach((k) => { void rp[k].replaceAsync(set[k].src).catch(() => {}); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [happy]);
+  }, [happy, upgraded]);
+
+  // the happy idle swaps between original and upgraded ONLY when the skin flips
+  // (never on a mood flip) so we don't reload the idle every care action.
+  const loadedSkin = useRef(upgraded); // happyBase inits on the CURRENT skin — no first-frame swap
+  useEffect(() => {
+    if (loadedSkin.current === upgraded) return;
+    loadedSkin.current = upgraded;
+    void happyBase.replaceAsync(upgraded ? UP_IDLE : IDLE).catch(() => {});
+  }, [upgraded, happyBase]);
 
   // reveal the active idle only once it can play (poster covers the load)
   const happyStatus = useEvent(happyBase, 'statusChange', { status: happyBase.status }).status;
@@ -210,12 +246,35 @@ export function BixiHero({
       return;
     }
 
+    // ── GIFT (hug | flower): arriving from the partner. Mood-independent, single
+    // preloaded clip; plays once and hands back to the idle at frame 0.
+    if (reaction.key === 'hug' || reaction.key === 'flower') {
+      const isFlower = reaction.key === 'flower';
+      const player = isFlower ? flower : hug;
+      const clipMs = isFlower ? FLOWER.ms : HUG.ms;
+      try {
+        activeBase.pause();
+        activeBase.currentTime = 0;
+        player.currentTime = 0;
+        player.play();
+        setActive(reaction.key);
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => {
+          try { activeBase.currentTime = 0; activeBase.play(); } catch {}
+          setActive(null);
+        }, clipMs);
+      } catch {
+        setActive(null);
+      }
+      return;
+    }
+
     // ── ACTION reaction: the player is ALREADY preloaded → play instantly, no
     // load, no freeze, ends on idle's frame 0 → zero cut. (Original behaviour.)
     const keys = ACTION_KEYS[reaction.key];
     if (!keys) return; // no reaction art for this action → idle keeps looping
     const activeKey = keys[Math.floor(Math.random() * keys.length)];
-    const ms = (happy ? HAPPY : SAD)[activeKey].ms;
+    const ms = (happy ? happySet : SAD)[activeKey].ms;
     const player = rp[activeKey];
     try {
       activeBase.pause();
@@ -238,12 +297,12 @@ export function BixiHero({
 
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Image source={happy ? HAPPY_POSTER : dormant ? DORMANT_POSTER : SAD_POSTER} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <Image source={happy ? (upgraded ? UP_POSTER : HAPPY_POSTER) : dormant ? DORMANT_POSTER : SAD_POSTER} style={StyleSheet.absoluteFill} contentFit="cover" />
       <VideoView player={happyBase} style={[StyleSheet.absoluteFill, { opacity: happy && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       <VideoView player={sadBase} style={[StyleSheet.absoluteFill, { opacity: !happy && !dormant && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       <VideoView player={dormantBase} style={[StyleSheet.absoluteFill, { opacity: dormant && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       {active && (
-        <VideoView player={active === 'special' ? special : active === 'nose' ? nose : active === 'nose2' ? nose2 : rp[active]} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+        <VideoView player={active === 'special' ? special : active === 'nose' ? nose : active === 'nose2' ? nose2 : active === 'hug' ? hug : active === 'flower' ? flower : rp[active]} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       )}
     </View>
   );

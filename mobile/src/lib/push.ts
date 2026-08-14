@@ -19,6 +19,21 @@ Notifications.setNotificationHandler({
   }),
 });
 
+/**
+ * Current OS notification permission, without prompting. `canAskAgain` is false
+ * once the user has hard-denied at the OS level — so the soft-ask modal knows to
+ * stop pestering (a re-ask could never surface the native prompt again).
+ */
+export async function notifStatus(): Promise<{ granted: boolean; canAskAgain: boolean }> {
+  if (Platform.OS === 'web' || !Device.isDevice) return { granted: false, canAskAgain: false };
+  try {
+    const p = await Notifications.getPermissionsAsync();
+    return { granted: p.granted, canAskAgain: p.canAskAgain };
+  } catch {
+    return { granted: false, canAskAgain: false };
+  }
+}
+
 /** request permission + return an Expo push token (or null if unavailable/denied). */
 export async function registerForPush(): Promise<string | null> {
   if (Platform.OS === 'web' || !Device.isDevice) return null;

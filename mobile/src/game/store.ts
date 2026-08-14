@@ -57,6 +57,25 @@ interface Store extends BixiState {
   /** true once the one-time "poke his nose" hint has been shown on Home */
   noseHintSeen: boolean;
   markNoseHintSeen: () => void;
+  /** shared wallet + gift state (server-derived, refreshed on hydrate) */
+  walletCoins: number;
+  freeGiftsUsed: string[];   // gift kinds this user has used their free on
+  pendingGifts: string[];    // incoming gift kinds waiting to play
+  /** last time the "send a gift" nav hint was shown (re-shown every 48h) */
+  giftHintAt: number;
+  markGiftHintShown: () => void;
+  /** highest streak the user has acknowledged in the Growth tab — drives the
+   * "new milestone" glow on the growth nav icon */
+  growthSeenStreak: number;
+  markGrowthSeen: () => void;
+  /** notification soft-ask cadence: re-ask decliners up to a cap, spaced out */
+  notifAskCount: number;
+  notifLastAskAt: number;
+  noteNotifAsked: () => void;
+  /** the activity anchor (last-care epoch) we last showed the "welcome back" bubble
+   * for — dedupes so a returning user is greeted once per real absence */
+  welcomeBackAnchor: number;
+  markWelcomeBack: (anchor: number) => void;
 
   // lifecycle
   createBixi: (mode: Mode, name: string, kind: RelationshipKind) => void;
@@ -111,6 +130,7 @@ function initialState(): BixiState {
     water: VITALS.hatchVital,
     vitalsUpdatedAt: Date.now(),
     growthStage: 'egg',
+    bixiStyle: 'original',
     streak: 0,
     bestStreak: 0,
     totalCareDays: 0,
@@ -164,6 +184,18 @@ export const useBixi = create<Store>()(
       markSeenIntro: () => set({ seenIntro: true }),
       noseHintSeen: false,
       markNoseHintSeen: () => set({ noseHintSeen: true }),
+      walletCoins: 0,
+      freeGiftsUsed: [],
+      pendingGifts: [],
+      giftHintAt: 0,
+      markGiftHintShown: () => set({ giftHintAt: Date.now() }),
+      growthSeenStreak: 0,
+      markGrowthSeen: () => set({ growthSeenStreak: get().bestStreak ?? 0 }),
+      notifAskCount: 0,
+      notifLastAskAt: 0,
+      noteNotifAsked: () => set((s) => ({ notifAskCount: s.notifAskCount + 1, notifLastAskAt: Date.now() })),
+      welcomeBackAnchor: 0,
+      markWelcomeBack: (anchor) => set({ welcomeBackAnchor: anchor }),
 
       createBixi: (mode, name, kind) => {
         const now = Date.now();
@@ -519,7 +551,7 @@ export const useBixi = create<Store>()(
         const clean = name.trim().slice(0, 20);
         if (clean) set({ bixiName: clean, bixiNameChangedAt: Date.now() });
       },
-      reset: () => set({ ...initialState(), reaction: null, lastStreakDayAt: 0, actionAt: {}, notesReadAt: 0 }),
+      reset: () => set({ ...initialState(), reaction: null, lastStreakDayAt: 0, actionAt: {}, notesReadAt: 0, notifAskCount: 0, notifLastAskAt: 0, welcomeBackAnchor: 0 }),
     }),
     {
       name: 'bixi-store-v1',

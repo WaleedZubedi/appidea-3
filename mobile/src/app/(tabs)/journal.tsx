@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -53,6 +54,7 @@ const heatColor = (c: number) => {
 };
 
 export default function Journal() {
+  const router = useRouter();
   const s = useBixi();
   const now = Date.now();
   const [data, setData] = useState<{ events: CareEvent[]; milestones: Milestone[] }>({ events: [], milestones: [] });
@@ -138,6 +140,9 @@ export default function Journal() {
     <View style={styles.root}>
       <SafeAreaView edges={['top']} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backBtn}>
+            <Svg width={26} height={26} viewBox="0 0 24 24"><Path d="M15 5l-7 7 7 7" stroke={CREAM} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" /></Svg>
+          </Pressable>
           <Text style={styles.eyebrow}>THE FIELD JOURNAL</Text>
           <Text style={styles.title}>Journal</Text>
           <Text style={styles.lede}>Every moment with {s.bixiName} is pressed here like a leaf.</Text>
@@ -266,7 +271,8 @@ function Empty({ text }: { text: string }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: BG },
-  scroll: { paddingHorizontal: 22, paddingTop: 8 },
+  scroll: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 40 },
+  backBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', marginLeft: -6, marginBottom: 4 },
 
   eyebrow: { fontFamily: fonts.sansBold, fontSize: 11.5, letterSpacing: 1.4, color: ACCENT },
   title: { fontFamily: fonts.serifSemibold, fontSize: 30, color: CREAM, marginTop: 4, letterSpacing: -0.4 },

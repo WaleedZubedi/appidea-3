@@ -11,13 +11,16 @@ import { HOUR, STAGE_META, deriveMoodState, driftedKeepers, modeOf, stageForStre
 import { useBixi } from '@/game/store';
 import { BixiGuide } from '@/ui/BixiGuide';
 import { BixiHero } from '@/ui/BixiHero';
+import { GiftDelivery } from '@/ui/GiftDelivery';
+
+const COIN_IMG = require('../../../assets/images/coin.png');
 import { NotifPanel, type Alert as NotifAlert } from '@/ui/NotifPanel';
 import { GlowNote } from '@/ui/GlowNote';
 import { actBothHere, actCare, actClaim, actInvite, actRevive } from '@/game/actions';
 import { subscribe } from '@/game/sync';
-import { invitePreview, presenceForPair, reactionChannel, type InvitePreview } from '@/lib/api';
+import { invitePreview, markGiftsDelivered, presenceForPair, reactionChannel, sendGift, type GiftKind, type InvitePreview } from '@/lib/api';
 import { DEV_TOOLS, IS_ONLINE, UNIVERSAL_LINK_HOST } from '@/lib/config';
-import { enableNotifications } from '@/lib/push';
+import { enableNotifications, notifStatus } from '@/lib/push';
 import { track } from '@/lib/analytics';
 import { useAuth } from '@/lib/session';
 import { successHaptic, tapHaptic } from '@/lib/haptics';
@@ -29,7 +32,7 @@ const CREAM = '#f5efe3';
 // accounts that get the little cosmetic name flourish (soft purple glow + tulip).
 // Gated by auth user id so it only ever shows for these specific accounts.
 const VIP_UIDS = new Set<string>([
-  '22a4b7c0-87bd-4606-85d7-d15312137ccd', // mimii (salmabohudail@gmail.com)
+  '22a4b7c0-87bd-4606-85d7-d15312137ccd', // VIP flourish account
 ]);
 const DIM = 'rgba(245,239,227,0.55)';
 const ACCENT = '#f0895f';
@@ -114,6 +117,32 @@ const NOSE_COOLDOWN_LINES = [
   'too slow, i felt it coming.',
   'ha! not falling for it again.',
 ];
+// gift delivery lines — Bixi speaks when a gift arrives. {sender} = the partner
+// who sent it, {me} = the recipient. Alternated via the shuffle-bag.
+const HUG_GIFT_LINES = [
+  '{sender} pulled {me} into the biggest hug 💛',
+  '{sender} is squeezing {me} tight!',
+  '{sender} wrapped {me} up in a warm hug 🤍',
+  '{sender} sent {me} a hug through me 💚',
+  '{sender} misses {me} — here’s a hug!',
+];
+const FLOWER_GIFT_LINES = [
+  '{sender} sent you a flower 🌸',
+  '{sender} picked this flower just for you 🌷',
+  '{sender} wanted you to have this 🌹',
+  'a flower from {sender}, delivered by me 🌸',
+  '{sender} is thinking of you — here 🌷',
+];
+// shown once when a keeper returns after a real absence (>24h). longing + needs
+// them — the in-app half of the "missed you" nudge. no blame, just pull.
+const WELCOME_BACK_LINES = [
+  'took you so long? 🥺 i was starting to think you forgot me…',
+  'you’re back! i missed you so much — don’t disappear like that again? 💛',
+  'there you are 🥺 it got so quiet… i really needed you here.',
+  'i kept looking at the door for you 💛 i missed you. stay a while?',
+  'i was scared you weren’t coming back… i need you here, you know? 🌱',
+  'finally 🥹 i missed you more than i can say. don’t go far again?',
+];
 // shuffle-bag per bucket: hands out every line once before reshuffling → feels fresh, still reuses
 const _bags: Record<string, number[]> = {};
 function nextLine(bucket: string, arr: string[]): string {
@@ -142,6 +171,24 @@ function Bell() {
     <Svg width={20} height={20} viewBox="0 0 24 24">
       <Path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z" stroke={CREAM} strokeWidth={1.7} fill="none" strokeLinejoin="round" />
       <Path d="M10 19a2 2 0 0 0 4 0" stroke={CREAM} strokeWidth={1.7} fill="none" strokeLinecap="round" />
+    </Svg>
+  );
+}
+function BookIcon() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24">
+      <Path d="M5 5a2 2 0 0 1 2-2h11v16H7a2 2 0 0 0-2 2Z" stroke={CREAM} strokeWidth={1.7} fill="none" strokeLinejoin="round" />
+      <Path d="M5 19a2 2 0 0 1 2-2h11" stroke={CREAM} strokeWidth={1.7} fill="none" strokeLinecap="round" />
+    </Svg>
+  );
+}
+function GiftIcon() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24">
+      <Path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" stroke={CREAM} strokeWidth={1.7} fill="none" strokeLinejoin="round" />
+      <Path d="M3 6h18v3H3Z" stroke={CREAM} strokeWidth={1.7} fill="none" strokeLinejoin="round" />
+      <Path d="M12 6v14" stroke={CREAM} strokeWidth={1.7} strokeLinecap="round" />
+      <Path d="M12 6C11 3.8 7.8 3.8 8 5.8 8.2 7 10.4 6 12 6Zm0 0c1-2.2 4.2-2.2 4 -0.2C15.8 7 13.6 6 12 6Z" stroke={CREAM} strokeWidth={1.7} fill="none" strokeLinejoin="round" />
     </Svg>
   );
 }
@@ -312,6 +359,25 @@ function renderActionIcon(a: ActionDef, size = 24) {
   return <Icon color={a.tint} size={size} />;
 }
 
+// compute a waiting-gift overlay from the CURRENT store (already hydrated during
+// the splash) so a pending gift plays on the very first frame — the recipient
+// never sees idle Bixi first.
+function initialGift(): { kind: GiftKind; line: string } | null {
+  if (!IS_ONLINE) return null;
+  const st = useBixi.getState();
+  const kind = st.pendingGifts?.[0] as GiftKind | undefined;
+  if (!kind) return null;
+  const cap = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
+  const self = st.keepers.find((k) => k.isSelf);
+  const partner = st.keepers.find((k) => !k.isSelf);
+  const me = cap(self?.name && self.name !== 'You' && self.name !== 'Your person' ? self.name : '') || 'friend';
+  const sender = cap(partner?.name && partner.name !== 'Your person' ? partner.name : '') || 'Your person';
+  const src = kind === 'flower' ? FLOWER_GIFT_LINES : HUG_GIFT_LINES;
+  const line = nextLine(kind === 'flower' ? 'gift:flower' : 'gift:hug', src)
+    .replace(/\{sender\}/g, sender).replace(/\{me\}/g, me);
+  return { kind, line };
+}
+
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -335,6 +401,7 @@ export default function Home() {
   const [reaction, setReaction] = useState<{ key: string; at: number } | null>(null);
   const [dialog, setDialog] = useState<{ text: string; at: number } | null>(null);
   const showDialog = (text: string) => setDialog({ text, at: Date.now() });
+  const [giftOverlay, setGiftOverlay] = useState<{ kind: GiftKind; line: string } | null>(initialGift); // full-screen gift delivery cinematic — set on first render if one is waiting
   // reaction relay: my ritual / care / arrival also play on my partner's phone
   const reactSend = useRef<((key: string) => void) | null>(null);
   const lastArrivalAt = useRef(0);
@@ -436,7 +503,7 @@ export default function Home() {
   const staleSeen = paired
     ? Math.min(self?.lastSeenAt ?? fallbackSeen, partner?.lastSeenAt ?? fallbackSeen)
     : (self?.lastSeenAt ?? fallbackSeen);
-  const hoursToBreak = (staleSeen + 30 * HOUR - now) / HOUR;
+  const hoursToBreak = (staleSeen + 48 * HOUR - now) / HOUR; // must match recompute_pair (48h grace)
   const inDanger = s.streak > 0 && hoursToBreak <= 5; // ~5h from breaking → heart opens up
   const secured = s.streak > 0 && !inDanger; // safe → heart shows full
   const heartLeft = secured || selfContrib;
@@ -515,6 +582,80 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paired, s.bixiName]);
 
+  // a gift is waiting → play it on open, mark delivered, offer one back in kind.
+  const giftShown = useRef(!!giftOverlay); // may already be set on the first frame
+  // if the first-frame overlay fired, run its side-effects (mark delivered / clear) once
+  useEffect(() => {
+    if (giftOverlay && IS_ONLINE && s.pairId) {
+      void markGiftsDelivered(s.pairId).catch(() => {});
+      useBixi.setState({ pendingGifts: [] });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!IS_ONLINE || !s.pairId || s.pendingGifts.length === 0 || giftShown.current) return;
+    giftShown.current = true;
+    const kind = (s.pendingGifts[0] as GiftKind) ?? 'hug'; // play the first that arrived
+    void markGiftsDelivered(s.pairId).catch(() => {});
+    useBixi.setState({ pendingGifts: [] });
+    // Bixi speaks the line during the cinematic — {sender} = partner, {me} = recipient
+    const bag = kind === 'flower' ? 'gift:flower' : 'gift:hug';
+    const src = kind === 'flower' ? FLOWER_GIFT_LINES : HUG_GIFT_LINES;
+    const line = nextLine(bag, src).replace(/\{sender\}/g, partnerLabel).replace(/\{me\}/g, myName);
+    setGiftOverlay({ kind, line }); // hand off to the full-screen delivery cinematic
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.pairId, s.pendingGifts]);
+
+  // "took you so long?" — greet a keeper returning after a real absence (>24h since
+  // their last care), once per absence. In-app half of the "missed you" nudge; reuses
+  // the proven dialog path. Skips if a gift is waiting (that moment wins) or dormant.
+  const welcomeChecked = useRef(false);
+  useEffect(() => {
+    if (welcomeChecked.current || !s._hydrated) return;
+    // let the server hydrate land the real last_seen before we judge the gap
+    const t = setTimeout(() => {
+      if (welcomeChecked.current) return;
+      const st = useBixi.getState();
+      if (!st.onboarded || st.dormant || st.pendingGifts.length > 0) return;
+      const me = st.keepers.find((k) => k.isSelf);
+      const anchor = me?.lastSeenAt ?? st.createdAt ?? Date.now();
+      const gapH = (Date.now() - anchor) / HOUR;
+      if (gapH >= 24 && anchor !== st.welcomeBackAnchor) {
+        welcomeChecked.current = true;
+        st.markWelcomeBack(anchor);
+        showDialog(nextLine('welcomeback', WELCOME_BACK_LINES));
+      }
+    }, 2600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s._hydrated]);
+
+  const [replyKind, setReplyKind] = useState<GiftKind | null>(null);
+  const [homeSent, setHomeSent] = useState<string | null>(null);
+  const [notifPrompt, setNotifPrompt] = useState(false);
+
+  // after the cinematic finishes, offer to send one back (custom in-app modal)
+  const finishGift = (kind: GiftKind) => {
+    setGiftOverlay(null);
+    setReplyKind(kind);
+  };
+
+  const giftBack = async (kind: GiftKind) => {
+    if (!s.pairId) return;
+    try {
+      const r = await sendGift(s.pairId, kind);
+      useBixi.setState({ walletCoins: r.coins, freeGiftsUsed: [...new Set([...s.freeGiftsUsed, kind])] });
+      const bx = s.bixiName || 'Bixi';
+      setHomeSent(kind === 'flower'
+        ? `${bx} is off to give ${partnerLabel} a flower 🌸`
+        : `${myName} & ${partnerLabel}’s hug is on its way — ${partnerLabel} will feel it when they open the app 💛`);
+    } catch (e: any) {
+      const msg = String(e?.message ?? e);
+      if (msg.includes('insufficient_coins')) Alert.alert('Out of coins', 'You need 5 coins. Get more in the Wardrobe.');
+      else Alert.alert('Couldn’t send', 'Please try again in a moment.');
+    }
+  };
+
   // dormant: only feed & water are allowed; everything else is locked.
   const isLocked = (kind: string) => isDormant && kind !== 'feed' && kind !== 'water';
   // low mood = anything below Content (drives sad reactions + sad dialog)
@@ -544,12 +685,10 @@ export default function Home() {
     }
     void Promise.resolve(actCare(kind)).then(() => {
       setNow(Date.now());
-      // after the very first action, invite them to turn on notifications (once)
-      const st = useBixi.getState();
-      if (!st.notificationsAsked) {
-        st.setNotificationsAsked();
-        setTimeout(askNotifications, 1400); // let the reaction clip play first
-      }
+      // after an action, softly invite them to turn on notifications. Re-askable
+      // for decliners (capped + 48h spacing + OS-gated — see maybeAskNotifications),
+      // so the ~38% who never enabled push get another gentle chance.
+      setTimeout(() => { void maybeAskNotifications(); }, 1400); // let the reaction clip play first
     }).catch(() => {});
   };
 
@@ -570,15 +709,18 @@ export default function Home() {
     showDialog(nextLine('nose', NOSE_LINES));
   };
 
-  const askNotifications = () => {
-    Alert.alert(
-      `Get reminded when ${s.bixiName} needs you`,
-      `We’ll only nudge you when ${s.bixiName} needs care or starts to miss you. So you never let him down. Nothing else, ever.`,
-      [
-        { text: 'Not now', style: 'cancel' },
-        { text: 'Remind me 🌱', onPress: () => { void enableNotifications(s.bixiName); } },
-      ]
-    );
+  // soft-ask for notifications at an emotional peak (just after a care action).
+  // Self-gating so it's safe to call every time: caps at 3 asks total, spaces them
+  // 48h apart, and never nags once the user has hard-denied at the OS level
+  // (canAskAgain === false) — a re-ask could never surface the native prompt anyway.
+  const maybeAskNotifications = async () => {
+    const st = useBixi.getState();
+    if (st.notifAskCount >= 3) return;
+    if (Date.now() - st.notifLastAskAt < 48 * HOUR) return;
+    const { granted, canAskAgain } = await notifStatus();
+    if (granted || !canAskAgain) return;
+    useBixi.getState().noteNotifAsked();
+    setNotifPrompt(true);
   };
   const doRevive = () => {
     tapHaptic();
@@ -703,12 +845,64 @@ export default function Home() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      <BixiHero stage={s.growthStage} mood={moodState} reaction={reaction} />
+      <BixiHero stage={s.growthStage} mood={moodState} reaction={reaction} upgraded={s.bixiStyle === 'upgraded'} />
+      {/* gift cinematic plays in the Bixi layer — the home UI (header/footer)
+          renders after this, so it stays visible on top while the gift plays */}
+      {giftOverlay && <GiftDelivery kind={giftOverlay.kind} line={giftOverlay.line} onDone={() => finishGift(giftOverlay.kind)} />}
+
+      {/* received a gift → send one back? (custom modal) */}
+      <Modal visible={!!replyKind} transparent animationType="fade" onRequestClose={() => setReplyKind(null)}>
+        <Pressable style={styles.giftBackdrop} onPress={() => setReplyKind(null)}>
+          <Pressable style={styles.giftSheet} onPress={() => {}}>
+            <Text style={styles.giftSheetTitle}>{replyKind === 'flower' ? 'A flower for you 🌸' : 'A hug for you'}</Text>
+            <Text style={styles.giftSheetBody}>Send one back to {partnerLabel}?</Text>
+            <View style={styles.giftSheetRow}>
+              <Pressable style={[styles.giftBtn, styles.giftBtnGhost]} onPress={() => setReplyKind(null)}>
+                <Text style={styles.giftBtnGhostText}>Not now</Text>
+              </Pressable>
+              <Pressable style={[styles.giftBtn, styles.giftBtnPrimary]} onPress={() => { const k = replyKind; setReplyKind(null); if (k) void giftBack(k); }}>
+                <Text style={styles.giftBtnPrimaryText}>Send back</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* sent one back → confirmation with hint */}
+      <Modal visible={!!homeSent} transparent animationType="fade" onRequestClose={() => setHomeSent(null)}>
+        <Pressable style={styles.giftBackdrop} onPress={() => setHomeSent(null)}>
+          <Pressable style={styles.giftSheet} onPress={() => {}}>
+            <Text style={styles.giftSentLine}>{homeSent}</Text>
+            <Text style={styles.giftSheetHint}>{partnerLabel} will see it the next time they open {s.bixiName || 'Bixi'}. 🌱</Text>
+            <Pressable style={[styles.giftBtn, styles.giftBtnPrimary, { flex: 0, alignSelf: 'stretch', marginTop: 18 }]} onPress={() => setHomeSent(null)}>
+              <Text style={styles.giftBtnPrimaryText}>Done</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* turn on notifications — custom modal */}
+      <Modal visible={notifPrompt} transparent animationType="fade" onRequestClose={() => setNotifPrompt(false)}>
+        <Pressable style={styles.giftBackdrop} onPress={() => setNotifPrompt(false)}>
+          <Pressable style={styles.giftSheet} onPress={() => {}}>
+            <Text style={styles.giftSheetTitle}>Never let {s.bixiName} down 🌱</Text>
+            <Text style={styles.giftSheetBody}>We’ll only nudge you when {s.bixiName} needs care or starts to miss you — nothing else, ever.</Text>
+            <View style={styles.giftSheetRow}>
+              <Pressable style={[styles.giftBtn, styles.giftBtnGhost]} onPress={() => setNotifPrompt(false)}>
+                <Text style={styles.giftBtnGhostText}>Not now</Text>
+              </Pressable>
+              <Pressable style={[styles.giftBtn, styles.giftBtnPrimary]} onPress={() => { setNotifPrompt(false); void enableNotifications(s.bixiName); }}>
+                <Text style={styles.giftBtnPrimaryText}>Remind me</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* cosmetic nose-poke hotspot over Bixi's face — grumpy clip + line, no
           mood change. Sits above the video; nothing else is centred here, and
           any panel/modal renders later so it blocks this while open. */}
-      <Pressable style={styles.noseHotspot} onPress={pokeNose} hitSlop={4} accessibilityLabel="Boop Bixi's nose" />
+      {!giftOverlay && <Pressable style={styles.noseHotspot} onPress={pokeNose} hitSlop={4} accessibilityLabel="Boop Bixi's nose" />}
 
       <SafeAreaView edges={['top']} style={styles.header} pointerEvents="box-none">
         <View style={styles.headerLeft}>
@@ -761,9 +955,12 @@ export default function Home() {
               streak={s.streak} atRisk={inDanger}
               leftFill={heartLeft} rightFill={heartRight} onPress={openStreak}
             />
-            <Pressable style={styles.circleBtn} onPress={openNotifs}>
-              <Bell />
-              {hasNotif && <View style={styles.dot} />}
+            <Pressable style={styles.coinChip} onPress={() => router.push('/gift')} hitSlop={6}>
+              <Image source={COIN_IMG} style={styles.coinChipIcon} />
+              <Text style={styles.coinChipText}>{s.walletCoins}</Text>
+            </Pressable>
+            <Pressable style={styles.circleBtn} onPress={() => router.push('/journal')}>
+              <BookIcon />
             </Pressable>
           </View>
           {partnerHere && (
@@ -1011,6 +1208,9 @@ export default function Home() {
         alerts={notifAlerts}
         onOpenNotes={openNotes}
       />
+
+      {/* gift delivery cinematic — rendered LAST so it covers the footer/actions
+          (otherwise the "Day · stage" footer sits on top of tap-to-accept) */}
     </View>
   );
 }
@@ -1385,6 +1585,21 @@ const styles = StyleSheet.create({
     marginTop: 6, paddingHorizontal: 22, minHeight: 46, borderRadius: 23,
     alignItems: 'center', justifyContent: 'center',
   },
+  coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(20,14,8,0.55)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
+  coinChipIcon: { width: 18, height: 18 },
+  coinChipText: { fontFamily: fonts.sansSemibold, fontSize: 13, color: CREAM },
+  giftBackdrop: { flex: 1, backgroundColor: 'rgba(10,7,4,0.85)', alignItems: 'center', justifyContent: 'center', padding: 30 },
+  giftSheet: { width: '100%', maxWidth: 340, backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, padding: 22, alignItems: 'center' },
+  giftSheetTitle: { fontFamily: fonts.serif, fontSize: 21, color: '#f5efe3', textAlign: 'center' },
+  giftSheetBody: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.65)', textAlign: 'center', marginTop: 8, lineHeight: 20 },
+  giftSheetRow: { flexDirection: 'row', gap: 12, marginTop: 20, alignSelf: 'stretch' },
+  giftBtn: { flex: 1, paddingVertical: 12, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  giftBtnGhost: { borderWidth: 1, borderColor: 'rgba(245,239,227,0.25)' },
+  giftBtnGhostText: { fontFamily: fonts.sansSemibold, fontSize: 14, color: '#f5efe3' },
+  giftBtnPrimary: { backgroundColor: '#e8a3c4' },
+  giftBtnPrimaryText: { fontFamily: fonts.sansSemibold, fontSize: 14, color: '#241811' },
+  giftSentLine: { fontFamily: fonts.serif, fontSize: 19, color: '#f5efe3', textAlign: 'center', lineHeight: 26 },
+  giftSheetHint: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.55)', textAlign: 'center', marginTop: 10, lineHeight: 19 },
   ritual: { alignItems: 'center', marginTop: 2 },
   ritualWrap: { width: 80, height: 80, alignItems: 'center', justifyContent: 'center' },
   ritualBtn: {

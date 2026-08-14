@@ -13,6 +13,7 @@ export interface ServerBixiState {
   water: number;
   vitals_updated_at: string;
   growth_stage: string;
+  bixi_style: string | null;
   streak: number;
   best_streak: number;
   total_care_days: number;
@@ -279,6 +280,43 @@ export async function setBixiName(pairId: string, name: string): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb.rpc('set_bixi_name', { p_pair: pairId, p_name: name });
   if (error) throw error;
+}
+
+/** switch the shared Bixi skin (Wardrobe). Server checks the 10-day-streak unlock
+ * for 'upgraded'. Throws 'style_locked' if not yet earned. */
+export async function setBixiStyle(pairId: string, style: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('set_bixi_style', { p_pair: pairId, p_style: style });
+  if (error) throw error;
+}
+
+export type GiftKind = 'hug' | 'flower';
+export interface GiftResult { ok: boolean; charged: 'free' | 'coins'; coins: number }
+export interface GiftState { coins: number; free_used: GiftKind[]; pending: GiftKind[] }
+
+/** send a gift (hug|flower) to the co-parent. Server enforces the 10-day unlock,
+ * one-free-per-kind then 5 shared coins, atomically.
+ * Throws gift_locked | no_partner | insufficient_coins. */
+export async function sendGift(pairId: string, kind: GiftKind): Promise<GiftResult> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('send_gift', { p_pair: pairId, p_kind: kind });
+  if (error) throw error;
+  return data as GiftResult;
+}
+
+/** mark my pending incoming gifts as delivered (after they play). */
+export async function markGiftsDelivered(pairId: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('mark_gifts_delivered', { p_pair: pairId });
+  if (error) throw error;
+}
+
+/** shared coin wallet + which gift kinds I've used my free on + pending incoming. */
+export async function giftState(pairId: string): Promise<GiftState> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('gift_state', { p_pair: pairId });
+  if (error) throw error;
+  return data as GiftState;
 }
 
 export async function addNote(pairId: string, body: string, color: string): Promise<void> {

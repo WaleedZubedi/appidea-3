@@ -18,6 +18,9 @@ export type MoodState =
 /** Growth ladder (Area 7). */
 export type GrowthStage = 'egg' | 'sprout' | 'bud' | 'bloom' | 'fullbloom';
 
+/** Bixi appearance skin (Wardrobe). 'upgraded' unlocks at a 10-day streak. */
+export type BixiStyle = 'original' | 'upgraded';
+
 export type RelationshipKind = 'couple' | 'friends' | 'family' | null;
 
 export interface Keeper {
@@ -105,6 +108,8 @@ export interface BixiState {
   water: number; // 0..100 consumable vital
   vitalsUpdatedAt: number; // last time vitals decay was settled
   growthStage: GrowthStage;
+  /** selected appearance skin, shared across the pair (Wardrobe). */
+  bixiStyle: BixiStyle;
 
   // streak (rolling ~24h, activity-anchored, unforgiving)
   streak: number;

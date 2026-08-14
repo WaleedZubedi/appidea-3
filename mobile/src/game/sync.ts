@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/session';
 import { interactionByKey } from './content/interactions';
 import { REACTION_BLOOM, REACTION_HATCH, REACTION_REVIVE } from './content/dialogue';
 import { useBixi } from './store';
-import type { GrowthStage, RelationshipKind } from './types';
+import type { BixiStyle, GrowthStage, RelationshipKind } from './types';
 
 const toMs = (iso: string | null) => (iso ? new Date(iso).getTime() : null);
 
@@ -58,6 +58,7 @@ function applyBundle(b: api.PairBundle, uid: string | null) {
     water: Number(b.state.water),
     vitalsUpdatedAt: toMs(b.state.vitals_updated_at) ?? Date.now(),
     growthStage: b.state.growth_stage as GrowthStage,
+    bixiStyle: (b.state.bixi_style ?? 'original') as BixiStyle,
     streak: b.state.streak,
     bestStreak: b.state.best_streak,
     lastStreakDayAt: toMs(b.state.last_streak_day_at) ?? 0, // cycle boundary → per-parent check-in UI
@@ -84,6 +85,7 @@ function applyServerState(st: api.ServerBixiState) {
     water: Number(st.water),
     vitalsUpdatedAt: toMs(st.vitals_updated_at) ?? Date.now(),
     growthStage: st.growth_stage as GrowthStage,
+    bixiStyle: (st.bixi_style ?? 'original') as BixiStyle,
     streak: st.streak,
     bestStreak: st.best_streak,
     lastStreakDayAt: toMs(st.last_streak_day_at) ?? 0,
@@ -119,6 +121,11 @@ export async function hydrate(): Promise<string | null> {
   }
   const b = await api.getPairBundle(pairId);
   if (b) applyBundle(b, uid);
+  // shared wallet + any gifts waiting (best-effort — never block hydrate)
+  try {
+    const g = await api.giftState(pairId);
+    useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [] });
+  } catch {}
   return pairId;
 }
 

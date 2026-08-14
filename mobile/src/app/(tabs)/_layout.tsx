@@ -1,8 +1,16 @@
 import { Tabs } from 'expo-router';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle } from 'react-native-svg';
+
+import { useBixi } from '@/game/store';
+import { fonts } from '@/theme/typography';
+
+const HINT_INTERVAL = 48 * 60 * 60 * 1000; // re-show the gift hint every 48h
+const MILESTONE_STREAKS = [15, 30, 60, 90, 120, 150, 180, 365]; // growth-tab milestones
+const capName = (v?: string) => (v ? v.charAt(0).toUpperCase() + v.slice(1) : '');
 
 const ACTIVE = '#ffffff';
 const INACTIVE = 'rgba(255,255,255,0.5)';
@@ -31,6 +39,17 @@ function Book({ color }: { color: string }) {
     </Svg>
   );
 }
+function Shirt({ color }: { color: string }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24">
+      <Path
+        d="M9 4 L3.5 7 L6 10.6 L8 9.6 V19.4 a0.6 0.6 0 0 0 0.6 0.6 H15.4 a0.6 0.6 0 0 0 0.6 -0.6 V9.6 L18 10.6 L20.5 7 L15 4"
+        stroke={color} strokeWidth={1.8} fill="none" strokeLinejoin="round" strokeLinecap="round"
+      />
+      <Path d="M9 4 C9.4 6 10.5 7 12 7 C13.5 7 14.6 6 15 4" stroke={color} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
 function Person({ color }: { color: string }) {
   return (
     <Svg width={24} height={24} viewBox="0 0 24 24">
@@ -39,35 +58,96 @@ function Person({ color }: { color: string }) {
     </Svg>
   );
 }
+function Gift({ color }: { color: string }) {
+  return (
+    <Svg width={24} height={24} viewBox="0 0 24 24">
+      <Path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" stroke={color} strokeWidth={1.8} fill="none" strokeLinejoin="round" />
+      <Path d="M3 6h18v3H3Z" stroke={color} strokeWidth={1.8} fill="none" strokeLinejoin="round" />
+      <Path d="M12 6v14" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M12 6C11 3.8 7.7 3.8 8 5.9 8.2 7 10.4 6 12 6Zm0 0c1-2.2 4.3-2.2 4 -0.1C15.8 7 13.6 6 12 6Z" stroke={color} strokeWidth={1.8} fill="none" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+// routes that render on their own full-screen page → the floating tab bar hides
+// (they show a back arrow instead). journal is off the tab bar (reached from the
+// home book icon); wardrobe + gift are normal tabs and keep the bar.
+const HIDE_BAR = new Set(['journal']);
 
 const ICONS: Record<string, (p: { color: string }) => React.ReactElement> = {
   index: Home,
-  journal: Book,
+  wardrobe: Shirt,
+  gift: Gift,
   growth: Sprout,
   you: Person,
 };
 
+// each tab lights up in its own brand colour when active
+const ROUTE_COLOR: Record<string, string> = {
+  index: '#e6733f',    // warm coral
+  wardrobe: '#e8a3c4', // soft pink
+  gift: '#e0a52a',     // amber
+  growth: '#6fc07a',   // leaf green
+  you: '#5db1e0',      // sky blue
+};
+
 function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const s = useBixi();
+  const [hint, setHint] = useState(false);
+  // on app open, nudge toward gifting — but only when it's actually usable, and
+  // no more than once every 48h.
+  useEffect(() => {
+    const paired = s.keepers.length >= 2;
+    const unlocked = (s.bestStreak ?? 0) >= 10;
+    if (paired && unlocked && Date.now() - (s.giftHintAt || 0) > HINT_INTERVAL) {
+      setHint(true);
+      const t = setTimeout(() => { setHint(false); useBixi.getState().markGiftHintShown(); }, 8000);
+      return () => clearTimeout(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const activeName = state.routes[state.index]?.name;
+  if (HIDE_BAR.has(activeName)) return null; // full-screen sub-page → no tab bar
   // Home (index) sits on a dark image → light glass; other tabs are light pages → dark glass
-  const onDarkPage = state.routes[state.index]?.name === 'index';
+  const onDarkPage = activeName === 'index';
   const activeColor = onDarkPage ? ACTIVE : '#ffffff';
   const inactiveColor = onDarkPage ? INACTIVE : 'rgba(255,255,255,0.55)';
+  const partner = s.keepers.find((k) => !k.isSelf);
+  const partnerName = capName(partner?.name && partner.name !== 'Your person' ? partner.name : '') || 'your person';
+  const dismissHint = () => { setHint(false); useBixi.getState().markGiftHintShown(); };
+  // a growth milestone was reached but not yet viewed → glow the growth icon
+  const newMilestone = MILESTONE_STREAKS.some((m) => (s.bestStreak ?? 0) >= m && (s.growthSeenStreak ?? 0) < m);
+
   return (
     <View style={[styles.wrap, { bottom: insets.bottom + 14 }]} pointerEvents="box-none">
+      {hint && (
+        <View style={styles.hintWrap} pointerEvents="box-none">
+          <Pressable onPress={dismissHint} style={styles.hintBubble}>
+            <Text style={styles.hintText}>🎁  Surprise {partnerName} with a little gift</Text>
+          </Pressable>
+          <View style={styles.hintArrow} />
+        </View>
+      )}
       <View style={[styles.bar, onDarkPage ? styles.barLight : styles.barDark]}>
         {state.routes.map((route, i) => {
           const focused = state.index === i;
           const Icon = ICONS[route.name];
           if (!Icon) return null;
+          const tint = ROUTE_COLOR[route.name] ?? activeColor;
           const onPress = () => {
+            if (route.name === 'gift') dismissHint();
+            if (route.name === 'growth') useBixi.getState().markGrowthSeen();
             const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
           };
+          const glow = route.name === 'growth' && newMilestone;
           return (
             <Pressable key={route.key} onPress={onPress} hitSlop={6} style={styles.item}>
-              <View style={[styles.iconWrap, focused && (onDarkPage ? styles.iconWrapActive : styles.iconWrapActiveDark)]}>
-                <Icon color={focused ? activeColor : inactiveColor} />
+              <View style={[styles.iconWrap, focused && (onDarkPage ? styles.iconWrapActive : styles.iconWrapActiveDark), glow && styles.iconWrapGlow]}>
+                <Icon color={glow ? '#6fc07a' : focused ? tint : inactiveColor} />
+                {glow && <View style={styles.glowDot} />}
               </View>
             </Pressable>
           );
@@ -84,9 +164,11 @@ export default function TabsLayout() {
       tabBar={(props) => <GlassTabBar {...props} />}
     >
       <Tabs.Screen name="index" />
-      <Tabs.Screen name="journal" />
+      <Tabs.Screen name="wardrobe" />
+      <Tabs.Screen name="gift" />
       <Tabs.Screen name="growth" />
       <Tabs.Screen name="you" />
+      <Tabs.Screen name="journal" />
     </Tabs>
   );
 }
@@ -115,6 +197,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.10)',
     shadowOpacity: 0.5,
   },
+  hintWrap: { position: 'absolute', left: 0, right: 0, bottom: 68, alignItems: 'center' },
+  hintBubble: { backgroundColor: '#e8a3c4', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, maxWidth: 280, shadowColor: '#000', shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35 },
+  hintText: { fontFamily: fonts.sansSemibold, fontSize: 13, color: '#241811', textAlign: 'center' },
+  hintArrow: { width: 0, height: 0, borderLeftWidth: 7, borderRightWidth: 7, borderTopWidth: 8, borderStyle: 'solid', borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#e8a3c4', marginTop: -0.5 },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   iconWrap: {
     width: 50,
@@ -132,5 +218,21 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.14)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.20)',
+  },
+  iconWrapGlow: {
+    backgroundColor: 'rgba(111,192,122,0.18)',
+    shadowColor: '#6fc07a',
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+  },
+  glowDot: {
+    position: 'absolute',
+    top: 6,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#6fc07a',
   },
 });

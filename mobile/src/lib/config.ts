@@ -15,6 +15,11 @@ export const UNIVERSAL_LINK_HOST = 'bixi.world';
 /** EAS projectId for Expo push (set after `eas init`) */
 export const EAS_PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? '';
 
+/** RevenueCat public SDK key (Apple). Public + write-only — safe to ship in the
+ * binary (same class as the Supabase anon key). Drives the coin-pack purchases. */
+export const REVENUECAT_APPLE_KEY =
+  process.env.EXPO_PUBLIC_REVENUECAT_APPLE_KEY ?? 'appl_ebWxpLgMXvNueQaZJgrXIOmVVbH';
+
 /**
  * Show the floating dev tools (admin panel / reset). On in local dev and in any
  * build where EXPO_PUBLIC_DEV_TOOLS=1 (set for the preview profile in eas.json).

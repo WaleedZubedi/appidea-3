@@ -1,58 +1,41 @@
-// Bixi streak-risk nudge dispatcher (Area 6, Area 14).
-// Called on a schedule (pg_cron → pg_net). Deployed with verify_jwt=false and
-// guarded by a shared secret header instead (the caller is our own cron job).
-// Finds keepers 20–24h since their daily and sends an Expo push ("Bixi misses you").
+// Bixi notification dispatcher (15-min cron). Two nudges. No numbers, no quiet hours.
+//  1) Away: "{bixi} misses you" — away >7h since last CARE action, <=1/20h. via away_nudge_targets
+//  2) Co-parent invite for SOLO users — every 3 days. via coparent_nudge_targets
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const EXPO_PUSH = 'https://exp.host/--/api/v2/push/send';
 const CRON_SECRET = '8c5f44b3eaeb67e270fc3dc8df00698952d54a629e2f8fd3';
 
-interface Target {
-  profile_id: string;
-  push_token: string | null;
-  bixi_name: string | null;
-  streak: number;
+interface Row { profile_id: string; push_token: string | null; bixi_name: string | null; }
+
+// AWAY — {bixi} misses you. cute, number-free, gentle pull to come back. NEVER names hours.
+const AWAY = [
+  '{name} misses you 🌱 come say hi?',
+  '{name} is waiting by the door for you 🥺',
+  '{name} keeps peeking out the window, hoping it’s you 💚',
+  '{name} saved you the sunny spot ☀️ come sit with him?',
+  '{name} misses you 💛 he’s been humming your favorite song',
+  '{name} curled up by the door to wait for you 🌱',
+  '{name} misses your voice 🥺 pop in and say hi?',
+  '{name} left a little space right next to him, just for you 💚',
+  '{name} looks up every time the door creaks 🌱 come home?',
+  '{name} misses you 💛 a tiny hello would make his whole day',
+];
+// gentle co-parent invite (solo users)
+const COPARENT = [
+  '{name} loves you, and he blooms brightest with two 🌱 invite your person?',
+  'psst… {name} would love a second person to grow with 💚 add a co-parent?',
+  '{name} is even happier when he’s raised together 🌱 want to invite someone?',
+  '{name} has room for one more heart 💞 invite your person to raise him with you?',
+];
+
+function pick(arr: string[], seed: string, name: string): string {
+  const day = new Date().getUTCDate();
+  const i = (seed.charCodeAt(0) + (seed.charCodeAt(1) || 0) + day) % arr.length;
+  return arr[i].replace(/\{name\}/g, name);
 }
 
-Deno.serve(async (req) => {
-  if (req.headers.get('x-bixi-cron') !== CRON_SECRET) {
-    return new Response(JSON.stringify({ error: 'forbidden' }), {
-      status: 403,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  const supabase = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-  );
-
-  const { data, error } = await supabase.rpc('nudge_targets');
-  if (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  const targets = (data ?? []) as Target[];
-  const messages = targets
-    .filter(
-      (t) =>
-        typeof t.push_token === 'string' &&
-        t.push_token.startsWith('ExponentPushToken')
-    )
-    .map((t) => {
-      const name = t.bixi_name ?? 'Bixi';
-      return {
-        to: t.push_token,
-        sound: 'default',
-        title: name,
-        body: `${name} misses you — keep your ${t.streak}-day streak alive 🔥`,
-        data: { type: 'streak_risk' },
-      };
-    });
-
+async function push(messages: Array<Record<string, unknown>>): Promise<number> {
   let sent = 0;
   for (let i = 0; i < messages.length; i += 100) {
     const chunk = messages.slice(i, i + 100);
@@ -63,8 +46,31 @@ Deno.serve(async (req) => {
     });
     if (res.ok) sent += chunk.length;
   }
+  return sent;
+}
 
-  return new Response(JSON.stringify({ targets: targets.length, sent }), {
-    headers: { 'Content-Type': 'application/json' },
-  });
+Deno.serve(async (req) => {
+  if (req.headers.get('x-bixi-cron') !== CRON_SECRET) {
+    return new Response(JSON.stringify({ error: 'forbidden' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
+  }
+  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+  // 1) away — {bixi} misses you
+  const { data: away, error: e1 } = await supabase.rpc('away_nudge_targets');
+  if (e1) return new Response(JSON.stringify({ error: e1.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+  const awayMsgs = ((away ?? []) as Row[])
+    .filter((t) => typeof t.push_token === 'string' && t.push_token.startsWith('ExponentPushToken'))
+    .map((t) => { const name = t.bixi_name ?? 'Bixi'; return { to: t.push_token, sound: 'default', title: name, body: pick(AWAY, t.profile_id, name), data: { type: 'away_nudge' } }; });
+
+  // 2) co-parent invite (solo)
+  const { data: solo, error: e2 } = await supabase.rpc('coparent_nudge_targets');
+  if (e2) return new Response(JSON.stringify({ error: e2.message }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+  const soloMsgs = ((solo ?? []) as Row[])
+    .filter((s) => typeof s.push_token === 'string' && s.push_token.startsWith('ExponentPushToken'))
+    .map((s) => { const name = s.bixi_name ?? 'Bixi'; return { to: s.push_token, sound: 'default', title: name, body: pick(COPARENT, s.profile_id, name), data: { type: 'coparent_nudge' } }; });
+
+  const awaySent = await push(awayMsgs);
+  const coparentSent = await push(soloMsgs);
+
+  return new Response(JSON.stringify({ away: awayMsgs.length, away_sent: awaySent, coparent: soloMsgs.length, coparent_sent: coparentSent }), { headers: { 'Content-Type': 'application/json' } });
 });

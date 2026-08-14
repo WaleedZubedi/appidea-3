@@ -17,20 +17,22 @@ import { useFonts } from 'expo-font';
 import { Stack, usePathname } from 'expo-router';
 import { PostHogProvider } from 'posthog-react-native';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, AppState, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { colors } from '@/theme';
 import { BixiLoader } from '@/ui/BixiLoader';
+import { preloadAssets } from '@/lib/preload';
 import { DevReset } from '@/ui/DevReset';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { useBixi } from '@/game/store';
 import { actHydrate } from '@/game/actions';
 import { DEV_TOOLS, IS_ONLINE } from '@/lib/config';
 import { useAuth } from '@/lib/session';
+import { configureIAP, iapLogin, iapLogout } from '@/lib/iap';
 import { identifyUser, posthog, resetAnalytics, trackScreen } from '@/lib/analytics';
 
 /** fires a PostHog screen event on every route change + ties events to the
@@ -61,6 +63,14 @@ export default function RootLayout() {
   // the seenIntro flag) never replays the walkthrough.
   useEffect(() => {
     if (userId) useBixi.getState().markSeenIntro();
+  }, [userId]);
+
+  // RevenueCat (in-app coin purchases): configure once, then tie the SDK identity
+  // to the Supabase user so the purchase webhook credits the right pair-wallet.
+  useEffect(() => { configureIAP(); }, []);
+  useEffect(() => {
+    if (userId) void iapLogin(userId);
+    else void iapLogout();
   }, [userId]);
 
   // for a signed-in online user, pull server state before rendering routes
@@ -106,7 +116,31 @@ export default function RootLayout() {
     return () => clearTimeout(t);
   }, [fontsLoaded]);
 
-  const ready = fontsLoaded && hydrated && authReady && synced && minShown;
+  // preload every heavy asset (videos + wardrobe art) during the loader so they
+  // appear instantly in-app. Safety timeout so a slow dev Metro can't hang splash.
+  const [assetsReady, setAssetsReady] = useState(false);
+  useEffect(() => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; setAssetsReady(true); } };
+    preloadAssets().finally(finish);
+    const t = setTimeout(finish, 20000);
+    return () => clearTimeout(t);
+  }, []);
+
+  const ready = fontsLoaded && hydrated && authReady && synced && minShown && assetsReady;
+
+  // keep the loader on top and cross-fade it out only AFTER the home has mounted
+  // + painted underneath, so there's never a bare/blank frame between the two.
+  const [showLoader, setShowLoader] = useState(true);
+  const loaderOpacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => {
+      Animated.timing(loaderOpacity, { toValue: 0, duration: 350, useNativeDriver: true })
+        .start(() => setShowLoader(false));
+    }, 280); // let the home paint its first frame first
+    return () => clearTimeout(t);
+  }, [ready, loaderOpacity]);
 
   if (!fontsLoaded) return null; // native splash still covers the screen
 
@@ -116,7 +150,7 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: colors.paper },
+          contentStyle: { backgroundColor: '#140e08' }, // dark — matches loader/home so no white flash on transition
           animation: 'fade',
         }}
       >
@@ -129,20 +163,25 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 
-  const content = ready ? inner : <BixiLoader />;
+  const app = ready
+    ? (posthog ? (
+      <PostHogProvider client={posthog} autocapture={{ captureTouches: true, captureScreens: false }}>
+        {inner}
+      </PostHogProvider>
+    ) : inner)
+    : null;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#140e08' }}>
       <ErrorBoundary>
-        {posthog ? (
-          <PostHogProvider
-            client={posthog}
-            autocapture={{ captureTouches: true, captureScreens: false }}
+        {app}
+        {showLoader && (
+          <Animated.View
+            style={[StyleSheet.absoluteFill, { opacity: loaderOpacity }]}
+            pointerEvents={ready ? 'none' : 'auto'}
           >
-            {content}
-          </PostHogProvider>
-        ) : (
-          content
+            <BixiLoader />
+          </Animated.View>
         )}
       </ErrorBoundary>
     </GestureHandlerRootView>

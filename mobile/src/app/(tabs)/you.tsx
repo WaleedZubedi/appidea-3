@@ -351,7 +351,7 @@ export default function You() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: BG },
-  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 48 },
+  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 140 },
   eyebrowTop: { fontFamily: fonts.sansBold, fontSize: 12, letterSpacing: 1.6, color: ACCENT, marginTop: 8 },
   display: { fontFamily: fonts.serifSemibold, fontSize: 30, color: CREAM, marginTop: 6 },
 
