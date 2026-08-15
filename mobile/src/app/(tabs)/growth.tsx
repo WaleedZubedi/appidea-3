@@ -20,7 +20,9 @@ const RAIL_OFF = 'rgba(245,239,227,0.14)';
 // {name} → the pet's name. `img` is the milestone art; the Day-365 keepsake is TBD.
 type Milestone = { streak: number; title: string; desc: string; tint: string; img?: number; pairedOnly?: boolean; imgTop?: boolean };
 const MILESTONES: Milestone[] = [
-  { streak: 2, title: 'A little bigger', tint: '#7fc0a0', img: require('../../../assets/images/look_little.png'), imgTop: true,
+  { streak: 0, title: 'The day you hatched', tint: '#9ccf8f', img: require('../../../assets/growth/day0.png'),
+    desc: '{name} cracked out of his egg - tiny, curious, and all yours. This is where it began.' },
+  { streak: 2, title: 'A little bigger', tint: '#7fc0a0', img: require('../../../assets/growth/day2.png'),
     desc: '{name} grows out of his baby self into Little {name} - a fresh look you can wear in the Wardrobe.' },
   { streak: 15, title: 'A flower crown', tint: '#e8a3c4', img: require('../../../assets/images/look_glowup.png'), imgTop: true,
     desc: '{name} blossoms - he earns a flower crown and a whole new look you can wear in the Wardrobe.' },

@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Modal, Platform, Pressable,
-  StyleSheet, Text, TextInput, View,
+  ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -73,6 +73,7 @@ export function GlowNote({
   const [now, setNow] = useState(Date.now());
   const [sendErr, setSendErr] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [showAll, setShowAll] = useState(false); // "view all" - notes from the last 7 days
   const [reported, setReported] = useState<Set<string>>(new Set());
   // the "Sent" auto-close timer - tracked so reopening/unmounting cancels it
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -123,6 +124,12 @@ export function GlowNote({
   };
   const unread = !!partnerNote && new Date(partnerNote.created_at).getTime() > (notesReadAt ?? 0);
 
+  // every note (yours + your partner's) from the last 7 days, newest first
+  const recentNotes = useMemo(
+    () => notes.filter((n) => now - new Date(n.created_at).getTime() < 7 * 24 * 60 * 60 * 1000),
+    [notes, now]
+  );
+
   // my last note → 6h send cooldown
   const myLastAt = useMemo(
     () => notes.reduce((mx, n) => (n.author_id === selfId ? Math.max(mx, new Date(n.created_at).getTime()) : mx), 0),
@@ -150,7 +157,7 @@ export function GlowNote({
 
   const openIt = () => {
     if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
-    setSent(false); setSendErr(null); useBixi.getState().markNotesRead(); onOpen();
+    setSent(false); setSendErr(null); setShowAll(false); useBixi.getState().markNotesRead(); onOpen();
   };
 
   const send = async () => {
@@ -181,18 +188,20 @@ export function GlowNote({
 
   return (
     <>
-      {/* a clean rectangle note under the icon row - soft glow invites a note */}
+      {/* the note card under the icon row - dark rounded card with a glowing
+          border (in the note's colour), a heading, the body, and Edit. */}
       <Pressable onPress={openIt} style={styles.noteWrap} hitSlop={8}>
         <Animated.View style={[styles.noteGlow, { opacity: glowOpacity, borderColor: glowColor, shadowColor: glowColor }]} pointerEvents="none" />
-        <View style={[styles.sticky, partnerNote && { backgroundColor: paletteFor(partnerNote.color).paper }]}>
+        <View style={[styles.sticky, { borderColor: glowColor }]}>
+          <Text style={styles.noteHead}>Note to us</Text>
           {partnerNote ? (
-            <>
-              <Text style={[styles.stickyFrom, { color: paletteFor(partnerNote.color).from }]} numberOfLines={1}>from {partnerName}</Text>
-              <Text style={[styles.stickyBody, { color: paletteFor(partnerNote.color).body }]} numberOfLines={2}>{partnerNote.body}</Text>
-            </>
+            <Text style={styles.noteBody} numberOfLines={3}>{partnerNote.body}</Text>
           ) : (
-            <Text style={styles.stickyPlaceholder} numberOfLines={2}>leave a note…</Text>
+            <Text style={styles.notePlaceholder} numberOfLines={3}>Tap to leave a note…</Text>
           )}
+          <View style={styles.noteEditRow}>
+            <Text style={styles.noteEdit}>Edit ✏️</Text>
+          </View>
         </View>
       </Pressable>
 
@@ -202,7 +211,30 @@ export function GlowNote({
           <Pressable style={styles.scrim} onPress={onClose}>
             <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]} onPress={() => {}}>
               <View style={styles.grip} />
-              <Text style={styles.title}>A note for {partnerName}</Text>
+              <View style={styles.headerRow}>
+                <Text style={styles.title}>{showAll ? 'Recent notes' : `A note for ${partnerName}`}</Text>
+                <Pressable onPress={() => setShowAll((v) => !v)} hitSlop={8}>
+                  <Text style={styles.viewAll}>{showAll ? '‹ Back' : 'View all'}</Text>
+                </Pressable>
+              </View>
+
+              {showAll ? (
+                <ScrollView style={styles.allList} contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
+                  {recentNotes.length === 0 ? (
+                    <Text style={styles.allEmpty}>No notes in the last 7 days.</Text>
+                  ) : recentNotes.map((n) => {
+                    const pal = paletteFor(n.color);
+                    const mine = n.author_id === selfId;
+                    return (
+                      <View key={n.id} style={[styles.allCard, { backgroundColor: pal.paper }]}>
+                        <Text style={[styles.allFrom, { color: pal.from }]}>{mine ? 'You' : partnerName} · {ago(n.created_at, now)}</Text>
+                        <Text style={[styles.allBody, { color: pal.body }]}>{n.body}</Text>
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              ) : (
+              <>
               <Text style={styles.seenHint}>Only {partnerName} sees this - it shows up on their home 🌱</Text>
 
               {partnerNote && (
@@ -262,6 +294,9 @@ export function GlowNote({
               >
                 {busy ? <ActivityIndicator color="#1a120a" /> : <Text style={styles.sendTxt}>{sent ? 'Sent 💌' : 'Send it'}</Text>}
               </Pressable>
+              </>
+              )}
+
               <Pressable onPress={onClose} style={styles.cancel} hitSlop={8}>
                 <Text style={styles.cancelTxt}>Close</Text>
               </Pressable>
@@ -274,27 +309,26 @@ export function GlowNote({
 }
 
 const styles = StyleSheet.create({
-  // a clean rectangle, width ≈ the streak→journal icon row, height a touch more
-  // than the mood box. No tilt, no curl - lines up with the icons above it.
-  noteWrap: { width: 150 },
+  // a dark rounded card under the icon row with a glowing coloured border - a
+  // heading, the note body, and Edit at the bottom-right (matches the mockup).
+  noteWrap: { width: 178 },
   noteGlow: {
-    position: 'absolute', top: -3, left: -3, right: -3, bottom: -3,
-    borderRadius: 16, borderWidth: 1.5, borderColor: '#a8ec8e',
-    shadowColor: '#7fc07a', shadowOpacity: 0.9, shadowRadius: 8, shadowOffset: { width: 0, height: 0 },
+    position: 'absolute', top: -2, left: -2, right: -2, bottom: -2,
+    borderRadius: 20, borderWidth: 1.5, borderColor: '#a8ec8e',
+    shadowColor: '#7fc07a', shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 },
   },
   sticky: {
-    width: 150, minHeight: 58, justifyContent: 'center',
-    paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14,
-    backgroundColor: '#c9e8a3',
-    shadowColor: '#1c2e0e', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
+    width: 178, minHeight: 108,
+    paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10, borderRadius: 18,
+    backgroundColor: 'rgba(20,14,8,0.82)', borderWidth: 1, borderColor: '#a8ec8e',
+    shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
     elevation: 4,
   },
-  stickyFrom: {
-    fontFamily: fonts.sansBold, fontSize: 9, letterSpacing: 0.6,
-    textTransform: 'uppercase', color: '#4d7a2b', marginBottom: 3,
-  },
-  stickyBody: { fontFamily: fonts.sans, fontSize: 12.5, color: '#2f4a1c', lineHeight: 16.5 },
-  stickyPlaceholder: { fontFamily: fonts.sans, fontSize: 12.5, color: '#57813a', fontStyle: 'italic' },
+  noteHead: { fontFamily: fonts.sansBold, fontSize: 14, color: CREAM, marginBottom: 5 },
+  noteBody: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.9)', lineHeight: 18 },
+  notePlaceholder: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.5)', fontStyle: 'italic', lineHeight: 18 },
+  noteEditRow: { alignSelf: 'flex-end', marginTop: 8 },
+  noteEdit: { fontFamily: fonts.sansSemibold, fontSize: 12, color: DIM },
 
   fill: { flex: 1 },
   scrim: { flex: 1, backgroundColor: 'rgba(6,4,2,0.6)', justifyContent: 'flex-end' },
@@ -303,8 +337,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22, paddingTop: 12, borderWidth: 1, borderColor: LINE,
   },
   grip: { alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: 'rgba(245,239,227,0.25)', marginBottom: 14 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontFamily: fonts.serifSemibold, fontSize: 21, color: CREAM },
+  viewAll: { fontFamily: fonts.sansSemibold, fontSize: 13.5, color: ACCENT },
   seenHint: { fontFamily: fonts.sans, fontSize: 12.5, color: DIM, marginTop: 4, lineHeight: 18 },
+  allList: { marginTop: 14, maxHeight: 380 },
+  allEmpty: { fontFamily: fonts.sans, fontSize: 14, color: DIM, textAlign: 'center', paddingVertical: 40 },
+  allCard: { padding: 13, borderRadius: 14, marginBottom: 10 },
+  allFrom: { fontFamily: fonts.sansBold, fontSize: 11, marginBottom: 4 },
+  allBody: { fontFamily: fonts.sans, fontSize: 14.5, lineHeight: 20 },
 
   readCard: {
     marginTop: 14, padding: 14, borderRadius: 16,

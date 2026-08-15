@@ -467,6 +467,14 @@ export default function Home() {
 
   const stage = STAGE_META[stageForStreak(s.streak, paired)];
   const day = s.createdAt ? Math.floor((now - s.createdAt) / (24 * HOUR)) + 1 : 1;
+  // progress toward the next growth milestone (mirrors the Growth tab) - drives
+  // the little bar under the "Day · stage" footer.
+  const MILESTONE_STREAKS = [0, 2, 15, 30, 60, 90, 120, 150, 180, 365];
+  const prevMilestone = MILESTONE_STREAKS.filter((m) => s.bestStreak >= m).pop() ?? 0;
+  const nextMilestone = MILESTONE_STREAKS.find((m) => s.bestStreak < m) ?? null;
+  const growthProg = nextMilestone
+    ? Math.max(0, Math.min(1, (s.streak - prevMilestone) / (nextMilestone - prevMilestone)))
+    : 1;
   const partnerName = partner?.name && partner.name !== 'Your person' ? partner.name : 'your person';
   const partnerLabel = partnerName === 'your person'
     ? 'your person'
@@ -915,6 +923,13 @@ export default function Home() {
             </Pressable>
           </View>
 
+          {/* both keepers online now → their names with live green dots, under the mood box */}
+          {partnerHere && (
+            <View style={styles.presencePill}>
+              <View style={styles.presenceItem}><View style={styles.liveDot} /><Text style={styles.presencePillTxt} numberOfLines={1}>{myName}</Text></View>
+              <View style={styles.presenceItem}><View style={styles.liveDot} /><Text style={styles.presencePillTxt} numberOfLines={1}>{partnerLabel}</Text></View>
+            </View>
+          )}
           {missActive && <MissBanner bixiName={s.bixiName} who={missWho} />}
         </View>
 
@@ -933,12 +948,6 @@ export default function Home() {
               <BookIcon />
             </Pressable>
           </View>
-          {partnerHere && (
-            <View style={styles.presenceRow}>
-              <PulseDot color={LEAF} size={7} />
-              <Text style={styles.presenceNames} numberOfLines={1}>{myName} & {partnerLabel}</Text>
-            </View>
-          )}
           {!paired && (
             <Pressable onPress={openInvite} hitSlop={6} style={styles.inviteTagChip}>
               <Text style={styles.inviteTag} numberOfLines={1}>Invite your person</Text>
@@ -995,12 +1004,17 @@ export default function Home() {
         ) : null}
 
         <Pressable style={styles.footerBtn} onPress={() => router.push('/growth')} hitSlop={8} disabled={!!giftOverlay} pointerEvents={giftOverlay ? 'none' : 'auto'}>
-          <Text style={styles.footer}>
-            Day {String(day).padStart(3, '0')} · {stage.emoji} {stage.label}
-          </Text>
-          <Svg width={13} height={13} viewBox="0 0 24 24">
-            <Path d="M9 6l6 6-6 6" stroke={DIM} strokeWidth={2.3} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
+          <View style={styles.footerRow}>
+            <Text style={styles.footer}>
+              Day {String(day).padStart(3, '0')} · {stage.emoji} {stage.label}
+            </Text>
+            <Svg width={13} height={13} viewBox="0 0 24 24">
+              <Path d="M9 6l6 6-6 6" stroke={DIM} strokeWidth={2.3} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </View>
+          <View style={styles.footerBar}>
+            <View style={[styles.footerBarFill, { width: `${Math.round(growthProg * 100)}%` }]} />
+          </View>
         </Pressable>
       </View>
 
@@ -1428,11 +1442,18 @@ const styles = StyleSheet.create({
   },
   inviteTag: { fontFamily: fonts.sansSemibold, fontSize: 11, color: ACCENT, letterSpacing: 0.2 },
   dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: '#e0673f' },
-  presenceRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
-  presenceNames: {
-    fontFamily: fonts.sansSemibold, fontSize: 11, color: LEAF, maxWidth: 180,
-    textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 },
+  // "both keepers here" - a small pill under the mood box with each name + a live green dot
+  presencePill: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'flex-start', marginTop: 8,
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
+    backgroundColor: 'rgba(127,192,122,0.14)', borderWidth: 1, borderColor: 'rgba(127,192,122,0.4)',
   },
+  presenceItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  liveDot: {
+    width: 7, height: 7, borderRadius: 4, backgroundColor: LEAF,
+    shadowColor: LEAF, shadowOpacity: 0.9, shadowRadius: 4, shadowOffset: { width: 0, height: 0 },
+  },
+  presencePillTxt: { fontFamily: fonts.sansSemibold, fontSize: 12, color: LEAF, maxWidth: 120 },
   notesBadge: {
     position: 'absolute', top: 7, right: 8, width: 9, height: 9, borderRadius: 5,
     backgroundColor: ACCENT, borderWidth: 1.5, borderColor: BG,
@@ -1506,7 +1527,7 @@ const styles = StyleSheet.create({
   panelBtnTxt: { fontFamily: fonts.sansBold, fontSize: 14, color: '#1a120a' },
 
   moodCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start',
+    flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', maxWidth: 172,
     marginTop: 10, paddingLeft: 7, paddingRight: 8, paddingVertical: 6, borderRadius: 16,
     backgroundColor: 'rgba(12,8,4,0.42)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.16)',
   },
@@ -1577,11 +1598,17 @@ const styles = StyleSheet.create({
   ctaDone: { marginTop: 6, paddingHorizontal: 18, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(127,192,122,0.16)', borderWidth: 1, borderColor: 'rgba(127,192,122,0.4)' },
   ctaDoneTxt: { fontFamily: fonts.sansSemibold, fontSize: 13.5, color: LEAF },
   invitePillText: { fontFamily: fonts.sansSemibold, fontSize: 14.5, color: ACCENT },
-  footerBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 10 },
+  footerBtn: { alignItems: 'center', gap: 6, marginTop: 10 },
+  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   footer: {
     fontFamily: fonts.mono, fontSize: 11, color: 'rgba(245,239,227,0.5)', letterSpacing: 0.4,
     textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 },
   },
+  footerBar: {
+    width: 172, height: 5, borderRadius: 3, overflow: 'hidden',
+    backgroundColor: 'rgba(245,239,227,0.16)',
+  },
+  footerBarFill: { height: 5, borderRadius: 3, backgroundColor: ACCENT },
 
   modalScrim: { flex: 1, backgroundColor: 'rgba(8,5,3,0.6)', justifyContent: 'flex-end' },
   inviteSheet: {
