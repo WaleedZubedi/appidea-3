@@ -292,7 +292,7 @@ export async function setBixiStyle(pairId: string, style: string): Promise<void>
 
 export type GiftKind = 'hug' | 'flower';
 export interface GiftResult { ok: boolean; charged: 'free' | 'coins'; coins: number }
-export interface GiftState { coins: number; free_used: GiftKind[]; pending: GiftKind[] }
+export interface GiftState { coins: number; free_used: GiftKind[]; pending: GiftKind[]; sent_pending: boolean }
 
 /** send a gift (hug|flower) to the co-parent. Server enforces the 10-day unlock,
  * one-free-per-kind then 5 shared coins, atomically.
@@ -352,6 +352,7 @@ export function subscribeToPair(pairId: string, onChange: () => void): RealtimeC
     .channel(`pair:${pairId}:${++_pairChannelSeq}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bixi_state', filter: `pair_id=eq.${pairId}` }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'pair_members', filter: `pair_id=eq.${pairId}` }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'hugs', filter: `pair_id=eq.${pairId}` }, onChange)
     .subscribe();
 }
 

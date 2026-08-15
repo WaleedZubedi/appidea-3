@@ -110,7 +110,6 @@ const RITUAL: { src: number; ms: number }[] = [
   { src: require('../../assets/bixi/ritual5.mp4'), ms: 5042 + 120 },
   { src: require('../../assets/bixi/ritual6.mp4'), ms: 5042 + 120 },
 ];
-const BOTH_HERE = { src: require('../../assets/bixi/both_here.mp4'), ms: 7042 + 120 };
 // gift delivery clips (mood-independent) - played when a gift arrives
 const HUG = { src: require('../../assets/bixi/hug.mp4'), ms: 6042 + 120 };
 const FLOWER = { src: require('../../assets/bixi/flower.mp4'), ms: 5042 + 120 };
@@ -207,14 +206,12 @@ export function BixiHero({
     lastAt.current = reaction.at;
     const at = reaction.at;
 
-    // ── SPECIAL (ritual / arrival): the shared player must load a new clip.
-    // Load it OFF the UI thread with replaceAsync (this was the ~10s freeze),
-    // keep the idle looping until it's ready, then hand off cleanly. A mood flip
-    // or re-render mid-load can't cancel it - only a newer tap (via lastAt).
-    if (reaction.key === 'ritual' || reaction.key === 'arrival') {
-      const c = reaction.key === 'ritual'
-        ? RITUAL[Math.floor(Math.random() * RITUAL.length)]
-        : BOTH_HERE;
+    // ── SPECIAL (ritual only): the shared player must load a new clip. Load it
+    // OFF the UI thread with replaceAsync (this was the ~10s freeze), keep the idle
+    // looping until it's ready, then hand off cleanly. (The "both parents here"
+    // moment no longer plays a dance clip - it's just a bubble, see index.tsx.)
+    if (reaction.key === 'ritual') {
+      const c = RITUAL[Math.floor(Math.random() * RITUAL.length)];
       (async () => {
         try { await special.replaceAsync(c.src); } catch {}
         if (lastAt.current !== at) return; // superseded by a newer reaction

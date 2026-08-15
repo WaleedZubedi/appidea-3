@@ -61,6 +61,7 @@ interface Store extends BixiState {
   walletCoins: number;
   freeGiftsUsed: string[];   // gift kinds this user has used their free on
   pendingGifts: string[];    // incoming gift kinds waiting to play
+  giftSentPending: boolean;  // true while a gift I sent hasn't been received yet
   /** last time the "send a gift" nav hint was shown (re-shown every 48h) */
   giftHintAt: number;
   markGiftHintShown: () => void;
@@ -187,6 +188,7 @@ export const useBixi = create<Store>()(
       walletCoins: 0,
       freeGiftsUsed: [],
       pendingGifts: [],
+      giftSentPending: false,
       giftHintAt: 0,
       markGiftHintShown: () => set({ giftHintAt: Date.now() }),
       growthSeenStreak: 0,

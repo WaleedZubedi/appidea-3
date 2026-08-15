@@ -395,13 +395,9 @@ export default function Home() {
     if (t - lastArrivalAt.current < 10000) return;
     lastArrivalAt.current = t;
     const m = deriveMoodState(useBixi.getState(), Date.now());
-    if (m === 'content' || m === 'thriving') {
-      setReaction({ key: 'arrival', at: t }); // green → the celebration dance + joy line
-      showDialog(nextLine('happy:arrival', BOTH_HERE_LINES));
-    } else {
-      // not green → NO dance, just a quieter both-here bubble
-      showDialog(nextLine('sad:arrival', BOTH_HERE_SAD_LINES));
-    }
+    // acknowledge both keepers with a warm bubble - NO dance clip (all skins)
+    showDialog(nextLine(m === 'content' || m === 'thriving' ? 'happy:arrival' : 'sad:arrival',
+      m === 'content' || m === 'thriving' ? BOTH_HERE_LINES : BOTH_HERE_SAD_LINES));
   };
   const onIncomingCue = (key: string) => {
     if (key === 'arrival') { fireArrival(); return; }
@@ -601,6 +597,7 @@ export default function Home() {
   // after the cinematic finishes, offer to send one back (custom in-app modal)
   const finishGift = (kind: GiftKind) => {
     setGiftOverlay(null);
+    giftShown.current = false; // let the next (live) gift play too
     setReplyKind(kind);
   };
 
@@ -795,14 +792,14 @@ export default function Home() {
       <BixiHero stage={s.growthStage} mood={moodState} reaction={reaction} style={s.bixiStyle} />
       {/* gift cinematic plays in the Bixi layer - the home UI (header/footer)
           renders after this, so it stays visible on top while the gift plays */}
-      {giftOverlay && <GiftDelivery kind={giftOverlay.kind} line={giftOverlay.line} style={s.bixiStyle} onDone={() => finishGift(giftOverlay.kind)} />}
+      {giftOverlay && <GiftDelivery kind={giftOverlay.kind} line={giftOverlay.line} style={s.bixiStyle} me={myName} partner={partnerLabel} onDone={() => finishGift(giftOverlay.kind)} />}
 
       {/* received a gift → send one back? (custom modal) */}
       <Modal visible={!!replyKind} transparent animationType="fade" onRequestClose={() => setReplyKind(null)}>
         <Pressable style={styles.giftBackdrop} onPress={() => setReplyKind(null)}>
           <Pressable style={styles.giftSheet} onPress={() => {}}>
-            <Text style={styles.giftSheetTitle}>{replyKind === 'flower' ? 'A flower for you 🌸' : 'A hug for you'}</Text>
-            <Text style={styles.giftSheetBody}>Send one back to {partnerLabel}?</Text>
+            <Text style={styles.giftSheetTitle}>{partnerLabel} sent you {replyKind === 'flower' ? 'a flower 🌸' : 'a hug 💛'}</Text>
+            <Text style={styles.giftSheetBody}>{replyKind === 'flower' ? `Want to send one back to ${partnerLabel}?` : `Wrap ${partnerLabel} in one back?`}</Text>
             <View style={styles.giftSheetRow}>
               <Pressable style={[styles.giftBtn, styles.giftBtnGhost]} onPress={() => setReplyKind(null)}>
                 <Text style={styles.giftBtnGhostText}>Not now</Text>
@@ -966,7 +963,7 @@ export default function Home() {
           </Pressable>
         ) : null}
 
-        <Pressable style={styles.footerBtn} onPress={() => router.push('/growth')} hitSlop={8}>
+        <Pressable style={styles.footerBtn} onPress={() => router.push('/growth')} hitSlop={8} disabled={!!giftOverlay} pointerEvents={giftOverlay ? 'none' : 'auto'}>
           <Text style={styles.footer}>
             Day {String(day).padStart(3, '0')} · {stage.emoji} {stage.label}
           </Text>

@@ -6,20 +6,31 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { useBixi } from '@/game/store';
+import type { BixiStyle } from '@/game/types';
 import { giftState, sendGift, type GiftKind } from '@/lib/api';
+import { IS_ONLINE } from '@/lib/config';
 import { buyCoins, getCoinPacks, type CoinPack } from '@/lib/iap';
 import { useAuth } from '@/lib/session';
 import { fonts } from '@/theme/typography';
 
 const UNLOCK_STREAK = 10;
 const GIFT_COST = 5;
-const HUG_CLIP = require('../../../assets/bixi/hug.mp4');
-const FLOWER_CLIP = require('../../../assets/bixi/flower_give.mp4');
 const COIN = require('../../../assets/images/coin.png');
 const IMG_FLOWER = require('../../../assets/images/gift_flower.png');
 const IMG_HUG = require('../../../assets/images/gift_hug.png');
+// preview clips per skin - the preview shows what the partner will actually see
+const HUG_GIVE: Record<BixiStyle, number> = {
+  original: require('../../../assets/bixi/hug_give.mp4'),
+  little: require('../../../assets/bixi/lil_hug_give.mp4'),
+  upgraded: require('../../../assets/bixi/up_hug_give.mp4'),
+};
+const FLOWER_GIVE: Record<BixiStyle, number> = {
+  original: require('../../../assets/bixi/flower_give.mp4'),
+  little: require('../../../assets/bixi/lil_flower_give.mp4'),
+  upgraded: require('../../../assets/bixi/up_flower_give.mp4'),
+};
 
-type GiftDef = { kind: GiftKind; name: string; img: number; clip: number; desc: string };
+type GiftDef = { kind: GiftKind; name: string; img: number; desc: string };
 
 const cap = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
@@ -107,19 +118,33 @@ export default function Gift() {
   const myName = cap(self?.name && self.name !== 'You' && self.name !== 'Your person' ? self.name : '') || 'you';
   const partnerName = cap(partner?.name && partner.name !== 'Your person' ? partner.name : '') || 'your person';
 
-  const hugPreview = useVideoPlayer(HUG_CLIP, (p) => { p.loop = true; p.muted = true; });
-  const flowerPreview = useVideoPlayer(FLOWER_CLIP, (p) => { p.loop = true; p.muted = true; });
+  const skin = (s.bixiStyle ?? 'original') as BixiStyle;
+  const hugPreview = useVideoPlayer(HUG_GIVE[skin], (p) => { p.loop = true; p.muted = true; });
+  const flowerPreview = useVideoPlayer(FLOWER_GIVE[skin], (p) => { p.loop = true; p.muted = true; });
   const previewPlayer = preview === 'flower' ? flowerPreview : hugPreview;
+  // keep the preview clips matched to the currently-worn skin
+  useEffect(() => {
+    void hugPreview.replaceAsync(HUG_GIVE[skin]).catch(() => {});
+    void flowerPreview.replaceAsync(FLOWER_GIVE[skin]).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skin]);
   useEffect(() => {
     if (!preview) { try { hugPreview.pause(); flowerPreview.pause(); } catch {} return; }
     const p = preview === 'flower' ? flowerPreview : hugPreview;
     try { p.currentTime = 0; p.play(); } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview]);
+  // refresh coins + the sent-pending lock whenever the tab opens
+  useEffect(() => {
+    if (!IS_ONLINE || !s.pairId) return;
+    giftState(s.pairId).then((g) => useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [], giftSentPending: g.sent_pending ?? false })).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.pairId]);
 
+  const sentPending = s.giftSentPending;
   const GIFTS: GiftDef[] = [
-    { kind: 'hug', name: 'Virtual hug', img: IMG_HUG, clip: HUG_CLIP, desc: 'A warm hug for your person.' },
-    { kind: 'flower', name: 'Flower', img: IMG_FLOWER, clip: FLOWER_CLIP, desc: 'A flower, just because.' },
+    { kind: 'hug', name: 'Virtual hug', img: IMG_HUG, desc: 'A warm hug for your person.' },
+    { kind: 'flower', name: 'Flower', img: IMG_FLOWER, desc: 'A flower, just because.' },
   ];
   const previewCaption = preview === 'flower'
     ? `A flower, hand-delivered by ${bixiName} 🌸`
@@ -129,6 +154,7 @@ export default function Gift() {
     if (busy) return;
     if (!unlocked) { Alert.alert('Locked', `Reach a ${UNLOCK_STREAK}-day streak to send gifts.`); return; }
     if (!paired) { Alert.alert('No co-parent yet', 'Invite your person first to send them a gift.'); return; }
+    if (sentPending) { Alert.alert('One at a time 💛', `Your last gift is still on its way - wait until ${partnerName} opens it.`); return; }
     setConfirm(g);
   };
 
@@ -138,7 +164,7 @@ export default function Gift() {
     setBusy(true);
     try {
       const r = await sendGift(s.pairId, g.kind);
-      useBixi.setState({ walletCoins: r.coins, freeGiftsUsed: [...new Set([...s.freeGiftsUsed, g.kind])] });
+      useBixi.setState({ walletCoins: r.coins, freeGiftsUsed: [...new Set([...s.freeGiftsUsed, g.kind])], giftSentPending: true });
       setSent({ img: g.img, line: pick(SENT_LINES[g.kind]).replace(/\{bixi\}/g, bixiName).replace(/\{partner\}/g, partnerName).replace(/\{me\}/g, myName) });
     } catch (e: any) {
       const msg = String(e?.message ?? e);
@@ -180,8 +206,8 @@ export default function Gift() {
             <Pressable onPress={() => setPreview(g.kind)} style={styles.previewLink}>
               <Text style={styles.previewLinkText}>Preview</Text>
             </Pressable>
-            <Pressable onPress={() => openSend(g)} disabled={busy || !unlocked} style={[styles.pill, unlocked ? styles.pillSend : styles.pillOff]}>
-              {unlocked ? <CoinCost /> : <Text style={styles.pillText}>Locked</Text>}
+            <Pressable onPress={() => openSend(g)} disabled={busy || !unlocked || sentPending} style={[styles.pill, unlocked && !sentPending ? styles.pillSend : styles.pillOff]}>
+              {!unlocked ? <Text style={styles.pillText}>Locked</Text> : sentPending ? <Text style={styles.pillText}>On its way…</Text> : <CoinCost />}
             </Pressable>
           </View>
         ))}
@@ -303,7 +329,7 @@ const styles = StyleSheet.create({
   lockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(10,7,4,0.5)', alignItems: 'center', justifyContent: 'center' },
   lockEmoji: { fontSize: 26 },
   cardName: { fontFamily: fonts.sansSemibold, fontSize: 15, color: '#f5efe3', textAlign: 'center' },
-  cardBlurb: { fontFamily: fonts.sans, fontSize: 11.5, color: 'rgba(245,239,227,0.55)', textAlign: 'center', marginTop: 4, lineHeight: 16 },
+  cardBlurb: { fontFamily: fonts.sans, fontSize: 11.5, color: 'rgba(245,239,227,0.55)', textAlign: 'center', marginTop: 4, lineHeight: 16, minHeight: 32 },
   previewLink: { marginTop: 10, alignSelf: 'stretch', alignItems: 'center', paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(232,163,196,0.5)' },
   previewLinkText: { fontFamily: fonts.sansSemibold, fontSize: 12.5, color: '#e8a3c4' },
   pill: { marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, alignSelf: 'stretch', alignItems: 'center' },

@@ -124,7 +124,7 @@ export async function hydrate(): Promise<string | null> {
   // shared wallet + any gifts waiting (best-effort - never block hydrate)
   try {
     const g = await api.giftState(pairId);
-    useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [] });
+    useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [], giftSentPending: g.sent_pending ?? false });
   } catch {}
   return pairId;
 }
