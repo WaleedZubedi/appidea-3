@@ -11,6 +11,7 @@ import { giftState, sendGift, type GiftKind } from '@/lib/api';
 import { IS_ONLINE } from '@/lib/config';
 import { buyCoins, getCoinPacks, type CoinPack } from '@/lib/iap';
 import { useAuth } from '@/lib/session';
+import { HugNameBubbles } from '@/ui/GiftDelivery';
 import { fonts } from '@/theme/typography';
 
 const UNLOCK_STREAK = 10;
@@ -43,9 +44,9 @@ const SENT_LINES: Record<GiftKind, string[]> = {
     '{bixi} is tip-toeing over to give {partner} a flower',
   ],
   hug: [
-    '{me} & {partner}’s hug is waiting - it plays the moment {partner} opens the app 💛',
+    '{me} & {partner}’s hug is waiting - it plays the moment {partner} opens the app 🤗',
     'a hug from {me}, waiting for {partner} to open the app',
-    '{partner} has a hug from {me} waiting for them 💛',
+    '{partner} has a hug from {me} waiting for them 🤗',
     '{me} sent {partner} a hug - it’ll wrap them up when they next open the app',
   ],
 };
@@ -154,7 +155,8 @@ export default function Gift() {
     if (busy) return;
     if (!unlocked) { Alert.alert('Locked', `Reach a ${UNLOCK_STREAK}-day streak to send gifts.`); return; }
     if (!paired) { Alert.alert('No co-parent yet', 'Invite your person first to send them a gift.'); return; }
-    if (sentPending) { Alert.alert('One at a time 💛', `Your last gift is still on its way - wait until ${partnerName} opens it.`); return; }
+    // no send-lock: extra gifts are allowed and play one after another for the
+    // recipient. We just show a gentle "waiting for {name}" note below.
     setConfirm(g);
   };
 
@@ -192,7 +194,10 @@ export default function Gift() {
           <View style={styles.coinPlus}><Text style={styles.coinPlusTxt}>+</Text></View>
         </Pressable>
       </View>
-      <Text style={styles.sub}>Surprise {partnerName} - {bixiName} hand-delivers it when they open the app. 💛</Text>
+      <Text style={styles.sub}>Surprise {partnerName} - {bixiName} hand-delivers it when they open the app. 🌸</Text>
+      {sentPending && (
+        <Text style={styles.waitingNote}>Waiting for {partnerName} to open your last gift - you can still send more.</Text>
+      )}
 
       <View style={styles.grid}>
         {GIFTS.map((g) => (
@@ -206,8 +211,8 @@ export default function Gift() {
             <Pressable onPress={() => setPreview(g.kind)} style={styles.previewLink}>
               <Text style={styles.previewLinkText}>Preview</Text>
             </Pressable>
-            <Pressable onPress={() => openSend(g)} disabled={busy || !unlocked || sentPending} style={[styles.pill, unlocked && !sentPending ? styles.pillSend : styles.pillOff]}>
-              {!unlocked ? <Text style={styles.pillText}>Locked</Text> : sentPending ? <Text style={styles.pillText}>On its way…</Text> : <CoinCost />}
+            <Pressable onPress={() => openSend(g)} disabled={busy || !unlocked} style={[styles.pill, unlocked ? styles.pillSend : styles.pillOff]}>
+              {!unlocked ? <Text style={styles.pillText}>Locked</Text> : <CoinCost />}
             </Pressable>
           </View>
         ))}
@@ -217,7 +222,10 @@ export default function Gift() {
       <Modal visible={!!preview} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
         <Pressable style={styles.backdrop} onPress={() => setPreview(null)}>
           <View style={styles.previewBox}>
-            <VideoView player={previewPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+            <View style={styles.previewVideoWrap}>
+              <VideoView player={previewPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+              {preview === 'hug' && <HugNameBubbles me={myName === 'you' ? 'You' : myName} partner={partnerName} />}
+            </View>
             <Text style={styles.previewCap}>{previewCaption}</Text>
             <Text style={styles.previewHint}>This is what your partner sees when they open the app.</Text>
             <Pressable onPress={() => setPreview(null)} hitSlop={12} style={styles.roundBtn}><Text style={styles.closeX}>✕</Text></Pressable>
@@ -321,6 +329,7 @@ const styles = StyleSheet.create({
   buyNote: { fontFamily: fonts.sansSemibold, fontSize: 13, color: '#e8a3c4', textAlign: 'center', marginTop: 14 },
   buyLegal: { fontFamily: fonts.sans, fontSize: 10.5, color: 'rgba(245,239,227,0.4)', textAlign: 'center', marginTop: 12, lineHeight: 15 },
   sub: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.6)', marginTop: 10, lineHeight: 20 },
+  waitingNote: { fontFamily: fonts.sansSemibold, fontSize: 12.5, color: '#e8a3c4', marginTop: 8, lineHeight: 18 },
   grid: { flexDirection: 'row', gap: 12, marginTop: 24 },
   card: { flex: 1, backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 18, padding: 14, alignItems: 'center' },
   cardLocked: { opacity: 0.75 },
@@ -355,7 +364,8 @@ const styles = StyleSheet.create({
   roundBtn: { marginTop: 18, width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(245,239,227,0.25)', backgroundColor: 'rgba(245,239,227,0.10)', alignItems: 'center', justifyContent: 'center' },
   closeX: { fontFamily: fonts.sansSemibold, fontSize: 18, color: '#f5efe3', lineHeight: 20 },
   previewBox: { width: '100%', alignItems: 'center' },
-  previewVideo: { width: 240, height: 240, borderRadius: 24, backgroundColor: '#000', overflow: 'hidden' },
+  previewVideoWrap: { width: 240, height: 240, borderRadius: 24, backgroundColor: '#000', overflow: 'hidden' },
+  previewVideo: { width: '100%', height: '100%' },
   previewCap: { fontFamily: fonts.serif, fontSize: 17, color: '#f5efe3', textAlign: 'center', marginTop: 18 },
   previewHint: { fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.5)', marginTop: 8, textAlign: 'center' },
 });

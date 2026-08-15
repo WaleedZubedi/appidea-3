@@ -102,26 +102,35 @@ const BOTH_HERE_SAD_LINES = [
 // gift delivery lines - Bixi speaks when a gift arrives. {sender} = the partner
 // who sent it, {me} = the recipient. Alternated via the shuffle-bag.
 const HUG_GIFT_LINES = [
-  '{sender} pulled {me} into the biggest hug 💛',
-  '{sender} is squeezing {me} tight!',
-  '{sender} wrapped {me} up in a warm hug 🤍',
-  '{sender} sent {me} a hug through me 💚',
+  '{sender} pulled {me} into the biggest hug',
+  '{sender} told me to squeeze {me} tight!',
+  '{sender} wrapped {me} up in a warm hug',
+  '{sender} sent {me} a hug through me',
   '{sender} misses {me} - here’s a hug!',
 ];
 const FLOWER_GIFT_LINES = [
-  '{sender} sent you a flower 🌸',
+  '{sender} told me to give this to you 🌸',
   '{sender} picked this flower just for you 🌷',
-  '{sender} wanted you to have this 🌹',
-  'a flower from {sender}, delivered by me 🌸',
-  '{sender} is thinking of you - here 🌷',
+  '{sender} said you should have this one 🌹',
+  '{sender} wanted me to bring you a flower 🌸',
+  '{sender} is thinking of you - this is from them 🌷',
+];
+// shown when 2+ gifts are waiting (they arrive one after another) - Bixi marvels
+// at how much the sender is thinking of them.
+const MULTI_GIFT_LINES = [
+  '{sender} really can’t stop thinking about you',
+  '{sender} sent another one - they adore you',
+  'one more from {sender}… they really think about you',
+  '{sender} keeps sending - you’re on their mind',
+  'again? {sender} is so full of you right now',
 ];
 // shown once when a keeper returns after a real absence (>24h). longing + needs
 // them - the in-app half of the "missed you" nudge. no blame, just pull.
 const WELCOME_BACK_LINES = [
   'took you so long? 🥺 i was starting to think you forgot me…',
-  'you’re back! i missed you so much - don’t disappear like that again? 💛',
+  'you’re back! i missed you so much - don’t disappear like that again? 🌱',
   'there you are 🥺 it got so quiet… i really needed you here.',
-  'i kept looking at the door for you 💛 i missed you. stay a while?',
+  'i kept looking at the door for you 🥺 i missed you. stay a while?',
   'i was scared you weren’t coming back… i need you here, you know? 🌱',
   'finally 🥹 i missed you more than i can say. don’t go far again?',
 ];
@@ -341,23 +350,38 @@ function renderActionIcon(a: ActionDef, size = 24) {
   return <Icon color={a.tint} size={size} />;
 }
 
-// compute a waiting-gift overlay from the CURRENT store (already hydrated during
-// the splash) so a pending gift plays on the very first frame - the recipient
-// never sees idle Bixi first.
-function initialGift(): { kind: GiftKind; line: string } | null {
-  if (!IS_ONLINE) return null;
+// a single gift in the delivery queue. `id` forces a fresh cinematic per gift.
+type GiftItem = { id: number; kind: GiftKind; line: string };
+let _giftSeq = 0;
+
+// build the delivery queue from a list of waiting gift kinds. The first plays
+// with its normal line; any extras (they arrive one after another) get a
+// "{sender} really thinks about you" line so back-to-back gifts feel special.
+function buildGiftItems(kinds: GiftKind[]): GiftItem[] {
   const st = useBixi.getState();
-  const kind = st.pendingGifts?.[0] as GiftKind | undefined;
-  if (!kind) return null;
   const cap = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
   const self = st.keepers.find((k) => k.isSelf);
   const partner = st.keepers.find((k) => !k.isSelf);
   const me = cap(self?.name && self.name !== 'You' && self.name !== 'Your person' ? self.name : '') || 'friend';
   const sender = cap(partner?.name && partner.name !== 'Your person' ? partner.name : '') || 'Your person';
-  const src = kind === 'flower' ? FLOWER_GIFT_LINES : HUG_GIFT_LINES;
-  const line = nextLine(kind === 'flower' ? 'gift:flower' : 'gift:hug', src)
-    .replace(/\{sender\}/g, sender).replace(/\{me\}/g, me);
-  return { kind, line };
+  return kinds.map((kind, i) => {
+    const line = i === 0
+      ? nextLine(kind === 'flower' ? 'gift:flower' : 'gift:hug', kind === 'flower' ? FLOWER_GIFT_LINES : HUG_GIFT_LINES)
+      : nextLine('gift:multi', MULTI_GIFT_LINES);
+    return {
+      id: ++_giftSeq, kind,
+      line: line.replace(/\{sender\}/g, sender).replace(/\{me\}/g, me),
+    };
+  });
+}
+
+// compute the waiting-gift queue from the CURRENT store (already hydrated during
+// the splash) so a pending gift plays on the very first frame - the recipient
+// never sees idle Bixi first.
+function initialGiftQueue(): GiftItem[] {
+  if (!IS_ONLINE) return [];
+  const kinds = (useBixi.getState().pendingGifts ?? []) as GiftKind[];
+  return kinds.length ? buildGiftItems(kinds) : [];
 }
 
 export default function Home() {
@@ -383,7 +407,11 @@ export default function Home() {
   const [reaction, setReaction] = useState<{ key: string; at: number } | null>(null);
   const [dialog, setDialog] = useState<{ text: string; at: number } | null>(null);
   const showDialog = (text: string) => setDialog({ text, at: Date.now() });
-  const [giftOverlay, setGiftOverlay] = useState<{ kind: GiftKind; line: string } | null>(initialGift); // full-screen gift delivery cinematic - set on first render if one is waiting
+  // full-screen gift delivery cinematic - a queue so back-to-back gifts play one
+  // after another. `giftOverlay` is the one showing now; the rest wait in the ref.
+  const [giftBoot] = useState(() => initialGiftQueue());
+  const [giftOverlay, setGiftOverlay] = useState<GiftItem | null>(() => giftBoot[0] ?? null);
+  const giftQueue = useRef<GiftItem[]>(giftBoot.slice(1));
   // reaction relay: my ritual / care / arrival also play on my partner's phone
   const reactSend = useRef<((key: string) => void) | null>(null);
   const lastArrivalAt = useRef(0);
@@ -555,14 +583,11 @@ export default function Home() {
   useEffect(() => {
     if (!IS_ONLINE || !s.pairId || s.pendingGifts.length === 0 || giftShown.current) return;
     giftShown.current = true;
-    const kind = (s.pendingGifts[0] as GiftKind) ?? 'hug'; // play the first that arrived
+    const items = buildGiftItems(s.pendingGifts as GiftKind[]); // every waiting gift, in order
     void markGiftsDelivered(s.pairId).catch(() => {});
     useBixi.setState({ pendingGifts: [] });
-    // Bixi speaks the line during the cinematic - {sender} = partner, {me} = recipient
-    const bag = kind === 'flower' ? 'gift:flower' : 'gift:hug';
-    const src = kind === 'flower' ? FLOWER_GIFT_LINES : HUG_GIFT_LINES;
-    const line = nextLine(bag, src).replace(/\{sender\}/g, partnerLabel).replace(/\{me\}/g, myName);
-    setGiftOverlay({ kind, line }); // hand off to the full-screen delivery cinematic
+    setGiftOverlay(items[0] ?? null);           // play the first
+    giftQueue.current = items.slice(1);         // the rest queue up behind it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.pairId, s.pendingGifts]);
 
@@ -594,8 +619,13 @@ export default function Home() {
   const [homeSent, setHomeSent] = useState<string | null>(null);
   const [notifPrompt, setNotifPrompt] = useState(false);
 
-  // after the cinematic finishes, offer to send one back (custom in-app modal)
+  // after each cinematic finishes: if more gifts are queued, play the next one;
+  // otherwise offer to send one back (custom in-app modal).
   const finishGift = (kind: GiftKind) => {
+    if (giftQueue.current.length > 0) {
+      setGiftOverlay(giftQueue.current.shift()!); // next gift, one after another
+      return;
+    }
     setGiftOverlay(null);
     giftShown.current = false; // let the next (live) gift play too
     setReplyKind(kind);
@@ -609,7 +639,7 @@ export default function Home() {
       const bx = s.bixiName || 'Bixi';
       setHomeSent(kind === 'flower'
         ? `${bx} is off to give ${partnerLabel} a flower 🌸`
-        : `${myName} & ${partnerLabel}’s hug is on its way - ${partnerLabel} will feel it when they open the app 💛`);
+        : `${myName} & ${partnerLabel}’s hug is on its way - ${partnerLabel} will feel it when they open the app 🤗`);
     } catch (e: any) {
       const msg = String(e?.message ?? e);
       if (msg.includes('insufficient_coins')) Alert.alert('Out of coins', 'You need 5 coins. Get more in the Wardrobe.');
@@ -792,13 +822,13 @@ export default function Home() {
       <BixiHero stage={s.growthStage} mood={moodState} reaction={reaction} style={s.bixiStyle} />
       {/* gift cinematic plays in the Bixi layer - the home UI (header/footer)
           renders after this, so it stays visible on top while the gift plays */}
-      {giftOverlay && <GiftDelivery kind={giftOverlay.kind} line={giftOverlay.line} style={s.bixiStyle} me={myName} partner={partnerLabel} onDone={() => finishGift(giftOverlay.kind)} />}
+      {giftOverlay && <GiftDelivery key={giftOverlay.id} kind={giftOverlay.kind} line={giftOverlay.line} style={s.bixiStyle} me={myName} partner={partnerLabel} onDone={() => finishGift(giftOverlay.kind)} />}
 
       {/* received a gift → send one back? (custom modal) */}
       <Modal visible={!!replyKind} transparent animationType="fade" onRequestClose={() => setReplyKind(null)}>
         <Pressable style={styles.giftBackdrop} onPress={() => setReplyKind(null)}>
           <Pressable style={styles.giftSheet} onPress={() => {}}>
-            <Text style={styles.giftSheetTitle}>{partnerLabel} sent you {replyKind === 'flower' ? 'a flower 🌸' : 'a hug 💛'}</Text>
+            <Text style={styles.giftSheetTitle}>{partnerLabel} sent you {replyKind === 'flower' ? 'a flower 🌸' : 'a hug 🤗'}</Text>
             <Text style={styles.giftSheetBody}>{replyKind === 'flower' ? `Want to send one back to ${partnerLabel}?` : `Wrap ${partnerLabel} in one back?`}</Text>
             <View style={styles.giftSheetRow}>
               <Pressable style={[styles.giftBtn, styles.giftBtnGhost]} onPress={() => setReplyKind(null)}>

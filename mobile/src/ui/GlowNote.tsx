@@ -204,7 +204,7 @@ export function GlowNote({
             <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]} onPress={() => {}}>
               <View style={styles.grip} />
               <Text style={styles.title}>A note for {partnerName}</Text>
-              <Text style={styles.seenHint}>Only {partnerName} sees this - it shows up on their home 💛</Text>
+              <Text style={styles.seenHint}>Only {partnerName} sees this - it shows up on their home 🌱</Text>
 
               {partnerNote && (
                 <View style={[styles.readCard, { backgroundColor: paletteFor(partnerNote.color).paper }]}>

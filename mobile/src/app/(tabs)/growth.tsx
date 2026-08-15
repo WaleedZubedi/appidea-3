@@ -18,11 +18,11 @@ const RAIL_OFF = 'rgba(245,239,227,0.14)';
 // the comfort ladder - each streak opens up a new moment with him. The first
 // moment is his shy little dance at a 30-day streak; everything grows from there.
 // {name} → the pet's name. `img` is the milestone art; the Day-365 keepsake is TBD.
-type Milestone = { streak: number; title: string; desc: string; tint: string; img?: number; pairedOnly?: boolean };
+type Milestone = { streak: number; title: string; desc: string; tint: string; img?: number; pairedOnly?: boolean; imgTop?: boolean };
 const MILESTONES: Milestone[] = [
-  { streak: 2, title: 'A little bigger', tint: '#7fc0a0', img: require('../../../assets/images/look_little.png'),
+  { streak: 2, title: 'A little bigger', tint: '#7fc0a0', img: require('../../../assets/images/look_little.png'), imgTop: true,
     desc: '{name} grows out of his baby self into Little {name} - a fresh look you can wear in the Wardrobe.' },
-  { streak: 15, title: 'A flower crown', tint: '#e8a3c4', img: require('../../../assets/images/look_glowup.png'),
+  { streak: 15, title: 'A flower crown', tint: '#e8a3c4', img: require('../../../assets/images/look_glowup.png'), imgTop: true,
     desc: '{name} blossoms - he earns a flower crown and a whole new look you can wear in the Wardrobe.' },
   { streak: 30, title: 'A shy little dance', tint: '#e090b5', img: require('../../../assets/growth/dance.jpg'),
     desc: '{name} shows you a secret dance move he is far too shy to do for anyone else.' },
@@ -122,7 +122,7 @@ function TimelineItem({
         {/* ── milestone art ── */}
         <View style={[styles.slot, { borderColor: m.tint + (locked ? '2a' : '55') }]}>
           {m.img ? (
-            <Image source={m.img} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+            <Image source={m.img} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={m.imgTop ? 'top' : 'center'} transition={200} />
           ) : (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: m.tint + '22' }]} />
           )}
