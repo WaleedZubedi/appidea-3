@@ -181,19 +181,18 @@ export function GlowNote({
 
   return (
     <>
-      {/* a small tilted sticky note pinned on Home - soft glow invites a note */}
+      {/* a clean rectangle note under the icon row - soft glow invites a note */}
       <Pressable onPress={openIt} style={styles.noteWrap} hitSlop={8}>
         <Animated.View style={[styles.noteGlow, { opacity: glowOpacity, borderColor: glowColor, shadowColor: glowColor }]} pointerEvents="none" />
         <View style={[styles.sticky, partnerNote && { backgroundColor: paletteFor(partnerNote.color).paper }]}>
           {partnerNote ? (
             <>
               <Text style={[styles.stickyFrom, { color: paletteFor(partnerNote.color).from }]} numberOfLines={1}>from {partnerName}</Text>
-              <Text style={[styles.stickyBody, { color: paletteFor(partnerNote.color).body }]} numberOfLines={3}>{partnerNote.body}</Text>
+              <Text style={[styles.stickyBody, { color: paletteFor(partnerNote.color).body }]} numberOfLines={2}>{partnerNote.body}</Text>
             </>
           ) : (
             <Text style={styles.stickyPlaceholder} numberOfLines={2}>leave a note…</Text>
           )}
-          <View style={styles.stickyCurl} pointerEvents="none" />
         </View>
       </Pressable>
 
@@ -275,30 +274,27 @@ export function GlowNote({
 }
 
 const styles = StyleSheet.create({
-  noteWrap: { alignSelf: 'flex-end', transform: [{ rotate: '3deg' }] },
+  // a clean rectangle, width ≈ the streak→journal icon row, height a touch more
+  // than the mood box. No tilt, no curl - lines up with the icons above it.
+  noteWrap: { width: 150 },
   noteGlow: {
     position: 'absolute', top: -3, left: -3, right: -3, bottom: -3,
-    borderRadius: 6, borderWidth: 1.5, borderColor: '#a8ec8e',
-    shadowColor: '#7fc07a', shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 },
+    borderRadius: 16, borderWidth: 1.5, borderColor: '#a8ec8e',
+    shadowColor: '#7fc07a', shadowOpacity: 0.9, shadowRadius: 8, shadowOffset: { width: 0, height: 0 },
   },
   sticky: {
-    minWidth: 92, maxWidth: 150, minHeight: 56,
-    paddingHorizontal: 11, paddingTop: 8, paddingBottom: 12, borderRadius: 3,
+    width: 150, minHeight: 58, justifyContent: 'center',
+    paddingHorizontal: 12, paddingVertical: 9, borderRadius: 14,
     backgroundColor: '#c9e8a3',
-    shadowColor: '#1c2e0e', shadowOpacity: 0.4, shadowRadius: 6, shadowOffset: { width: 1, height: 3 },
+    shadowColor: '#1c2e0e', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
     elevation: 4,
   },
   stickyFrom: {
     fontFamily: fonts.sansBold, fontSize: 9, letterSpacing: 0.6,
-    textTransform: 'uppercase', color: '#4d7a2b', marginBottom: 2,
+    textTransform: 'uppercase', color: '#4d7a2b', marginBottom: 3,
   },
   stickyBody: { fontFamily: fonts.sans, fontSize: 12.5, color: '#2f4a1c', lineHeight: 16.5 },
   stickyPlaceholder: { fontFamily: fonts.sans, fontSize: 12.5, color: '#57813a', fontStyle: 'italic' },
-  stickyCurl: {
-    position: 'absolute', right: 0, bottom: 0, width: 0, height: 0,
-    borderBottomWidth: 14, borderBottomColor: 'rgba(30,55,15,0.16)',
-    borderLeftWidth: 14, borderLeftColor: 'transparent',
-  },
 
   fill: { flex: 1 },
   scrim: { flex: 1, backgroundColor: 'rgba(6,4,2,0.6)', justifyContent: 'flex-end' },

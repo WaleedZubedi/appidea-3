@@ -23,7 +23,7 @@ import { useEvent } from 'expo';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 
 import type { BixiStyle, GrowthStage, MoodState } from '@/game/types';
 
@@ -279,6 +279,19 @@ export function BixiHero({
   }, [reaction, happy]);
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  // watchdog: if the idle ever stalls - e.g. a full-screen gift cinematic released
+  // the video decoder, or the app came back from the background - nudge it back to
+  // playing. Only when no reaction clip is on top (so we never fight a reaction).
+  useEffect(() => {
+    const kick = () => {
+      if (active || !baseReady) return;
+      try { if (!activeBase.playing) activeBase.play(); } catch {}
+    };
+    const id = setInterval(kick, 2500);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') kick(); });
+    return () => { clearInterval(id); sub.remove(); };
+  }, [active, baseReady, activeBase]);
 
   return (
     <View style={StyleSheet.absoluteFill}>

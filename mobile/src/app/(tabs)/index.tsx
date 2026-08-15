@@ -950,9 +950,10 @@ export default function Home() {
         </View>
       </SafeAreaView>
 
-      {/* the sticky note, pinned on the right */}
+      {/* the note - a rectangle under the streak/coin/journal icons, lined up
+          with Bixi's mood box on the left */}
       {paired && (
-        <View style={[styles.notePin, { top: insets.top + 100 }]} pointerEvents="box-none">
+        <View style={[styles.notePin, { top: insets.top + 64 }]} pointerEvents="box-none">
           <GlowNote
             pairId={s.pairId} selfId={selfId} partnerName={partnerLabel}
             open={noteOpen} onOpen={() => setNoteOpen(true)} onClose={() => setNoteOpen(false)}
@@ -1403,7 +1404,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(12,8,4,0.4)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.18)',
   },
   headerRight: { alignItems: 'flex-end', marginTop: 6 },
-  notePin: { position: 'absolute', right: 12 },
+  notePin: { position: 'absolute', right: 22 },
   iconRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   circleBtn: {
     minWidth: 42, height: 42, paddingHorizontal: 6, borderRadius: 21, flexDirection: 'row', gap: 3,
@@ -1537,7 +1538,12 @@ const styles = StyleSheet.create({
     marginTop: 6, paddingHorizontal: 22, minHeight: 46, borderRadius: 23,
     alignItems: 'center', justifyContent: 'center',
   },
-  coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(20,14,8,0.55)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
+  // same holder as the streak/journal buttons so the icon row matches
+  coinChip: {
+    minWidth: 42, height: 42, paddingHorizontal: 8, borderRadius: 21, flexDirection: 'row', gap: 4,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(12,8,4,0.42)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.18)',
+  },
   coinChipIcon: { width: 18, height: 18 },
   coinChipText: { fontFamily: fonts.sansSemibold, fontSize: 13, color: CREAM },
   giftBackdrop: { flex: 1, backgroundColor: 'rgba(10,7,4,0.85)', alignItems: 'center', justifyContent: 'center', padding: 30 },

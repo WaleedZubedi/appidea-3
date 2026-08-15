@@ -122,7 +122,9 @@ function TimelineItem({
         {/* ── milestone art ── */}
         <View style={[styles.slot, { borderColor: m.tint + (locked ? '2a' : '55') }]}>
           {m.img ? (
-            <Image source={m.img} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={m.imgTop ? 'top' : 'center'} transition={200} />
+            // day-2 / day-15 looks show the WHOLE Bixi (contain) so his head + crown
+            // aren't cropped; the photo milestones stay edge-to-edge (cover).
+            <Image source={m.img} style={StyleSheet.absoluteFill} contentFit={m.imgTop ? 'contain' : 'cover'} transition={200} />
           ) : (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: m.tint + '22' }]} />
           )}

@@ -78,7 +78,13 @@ export async function getCoinPacks(): Promise<CoinPack[]> {
   try {
     const products = await Purchases.getProducts(COIN_IDS, PRODUCT_CATEGORY.NON_SUBSCRIPTION);
     return products
-      .map((p) => ({ productId: p.identifier, coins: COIN_PACKS[p.identifier] ?? 0, priceString: p.priceString, product: p }))
+      .map((p) => ({
+        productId: p.identifier,
+        coins: COIN_PACKS[p.identifier] ?? 0,
+        // fall back to the numeric price if the localized string is missing
+        priceString: p.priceString || (p.price != null ? `${p.currencyCode ?? ''} ${p.price}`.trim() : ''),
+        product: p,
+      }))
       .filter((p) => p.coins > 0)
       .sort((a, b) => a.coins - b.coins);
   } catch {

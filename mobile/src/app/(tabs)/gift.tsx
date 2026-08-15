@@ -11,7 +11,6 @@ import { giftState, sendGift, type GiftKind } from '@/lib/api';
 import { IS_ONLINE } from '@/lib/config';
 import { buyCoins, getCoinPacks, type CoinPack } from '@/lib/iap';
 import { useAuth } from '@/lib/session';
-import { HugNameBubbles } from '@/ui/GiftDelivery';
 import { fonts } from '@/theme/typography';
 
 const UNLOCK_STREAK = 10;
@@ -44,10 +43,10 @@ const SENT_LINES: Record<GiftKind, string[]> = {
     '{bixi} is tip-toeing over to give {partner} a flower',
   ],
   hug: [
-    '{me} & {partner}’s hug is waiting - it plays the moment {partner} opens the app 🤗',
-    'a hug from {me}, waiting for {partner} to open the app',
+    '{me}’s hug awaits {partner} the moment they visit {bixi} again 🤗',
+    'a hug from {me}, waiting to wrap {partner} up next time they visit {bixi}',
     '{partner} has a hug from {me} waiting for them 🤗',
-    '{me} sent {partner} a hug - it’ll wrap them up when they next open the app',
+    '{bixi} is holding {me}’s hug for {partner} - ready the moment they come back',
   ],
 };
 
@@ -222,12 +221,13 @@ export default function Gift() {
       <Modal visible={!!preview} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
         <Pressable style={styles.backdrop} onPress={() => setPreview(null)}>
           <View style={styles.previewBox}>
-            <View style={styles.previewVideoWrap}>
-              <VideoView player={previewPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
-              {preview === 'hug' && <HugNameBubbles me={myName === 'you' ? 'You' : myName} partner={partnerName} />}
-            </View>
+            <VideoView player={previewPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
             <Text style={styles.previewCap}>{previewCaption}</Text>
-            <Text style={styles.previewHint}>This is what your partner sees when they open the app.</Text>
+            <Text style={styles.previewHint}>
+              {preview === 'flower'
+                ? `The flower awaits ${partnerName} the moment they visit ${bixiName} again.`
+                : `The hug awaits ${partnerName} the moment they visit ${bixiName} again.`}
+            </Text>
             <Pressable onPress={() => setPreview(null)} hitSlop={12} style={styles.roundBtn}><Text style={styles.closeX}>✕</Text></Pressable>
           </View>
         </Pressable>
@@ -286,7 +286,7 @@ export default function Gift() {
                     </View>
                     {buyingId === p.productId
                       ? <ActivityIndicator color="#241811" />
-                      : <View style={styles.packPrice}><Text style={styles.packPriceTxt}>{p.priceString}</Text></View>}
+                      : <View style={styles.packPrice}><Text style={styles.packPriceTxt}>{p.priceString || 'Buy'}</Text></View>}
                   </Pressable>
                 ))}
               </View>
@@ -364,8 +364,7 @@ const styles = StyleSheet.create({
   roundBtn: { marginTop: 18, width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(245,239,227,0.25)', backgroundColor: 'rgba(245,239,227,0.10)', alignItems: 'center', justifyContent: 'center' },
   closeX: { fontFamily: fonts.sansSemibold, fontSize: 18, color: '#f5efe3', lineHeight: 20 },
   previewBox: { width: '100%', alignItems: 'center' },
-  previewVideoWrap: { width: 240, height: 240, borderRadius: 24, backgroundColor: '#000', overflow: 'hidden' },
-  previewVideo: { width: '100%', height: '100%' },
+  previewVideo: { width: 240, height: 240, borderRadius: 24, backgroundColor: '#000', overflow: 'hidden' },
   previewCap: { fontFamily: fonts.serif, fontSize: 17, color: '#f5efe3', textAlign: 'center', marginTop: 18 },
   previewHint: { fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.5)', marginTop: 8, textAlign: 'center' },
 });

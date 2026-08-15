@@ -53,7 +53,7 @@ export default function Wardrobe() {
         <Text style={styles.title}>Wardrobe</Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: insets.bottom + 220 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: insets.bottom + 150 }} showsVerticalScrollIndicator={false}>
         <Text style={styles.sub}>Dress up {bixiName} - whatever look you pick, your person sees it too. New looks unlock as you two keep showing up. 🌱</Text>
         <Text style={styles.section}>Looks</Text>
         <View style={styles.grid}>
@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
   card: { width: '47.5%', backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 18, padding: 14, alignItems: 'center' },
   cardSelected: { borderColor: '#e8a3c4', backgroundColor: 'rgba(232,163,196,0.10)' },
   cardLocked: { opacity: 0.75 },
-  thumb: { width: '100%', height: 150, borderRadius: 14, backgroundColor: 'rgba(245,239,227,0.06)', overflow: 'hidden', marginBottom: 10 },
+  thumb: { width: '100%', height: 124, borderRadius: 14, backgroundColor: 'rgba(245,239,227,0.06)', overflow: 'hidden', marginBottom: 10 },
   thumbImg: { width: '100%', height: '100%' },
   lockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(10,7,4,0.5)', alignItems: 'center', justifyContent: 'center' },
   lockEmoji: { fontSize: 28 },
