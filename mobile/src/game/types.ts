@@ -19,7 +19,7 @@ export type MoodState =
 export type GrowthStage = 'egg' | 'sprout' | 'bud' | 'bloom' | 'fullbloom';
 
 /** Bixi appearance skin (Wardrobe). 'upgraded' unlocks at a 10-day streak. */
-export type BixiStyle = 'original' | 'upgraded';
+export type BixiStyle = 'original' | 'little' | 'upgraded';
 
 export type RelationshipKind = 'couple' | 'friends' | 'family' | null;
 

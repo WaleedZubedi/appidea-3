@@ -10,11 +10,11 @@ import { setBixiStyle } from '@/lib/api';
 import { IS_ONLINE } from '@/lib/config';
 import { fonts } from '@/theme/typography';
 
-const UNLOCK_STREAK = 15;
 const IMG_CLASSIC = require('../../../assets/images/look_classic.png');
+const IMG_LITTLE = require('../../../assets/images/look_little.png');
 const IMG_GLOWUP = require('../../../assets/images/look_glowup.png');
 
-type StyleDef = { key: BixiStyle; name: string; blurb: string; img: number; locked: boolean };
+type StyleDef = { key: BixiStyle; name: string; blurb: string; img: number; req: number };
 
 export default function Wardrobe() {
   const router = useRouter();
@@ -22,18 +22,20 @@ export default function Wardrobe() {
   const s = useBixi();
   const [busy, setBusy] = useState(false);
 
-  const unlocked = (s.bestStreak ?? 0) >= UNLOCK_STREAK;
+  const best = s.bestStreak ?? 0;
   const current = s.bixiStyle ?? 'original';
   const bixiName = s.bixiName || 'Bixi';
 
+  // the growth ladder: Baby (hatch) → Little (2-day streak) → Growing (15-day streak)
   const STYLES: StyleDef[] = [
-    { key: 'original', name: 'Classic Bixi', img: IMG_CLASSIC, blurb: 'The one you hatched.', locked: false },
-    { key: 'upgraded', name: 'Glow-Up Bixi', img: IMG_GLOWUP, blurb: 'A whole new look for Bixi.', locked: !unlocked },
+    { key: 'original', name: `Baby ${bixiName}`,    img: IMG_CLASSIC, blurb: 'The one you hatched.', req: 0 },
+    { key: 'little',   name: `Little ${bixiName}`,  img: IMG_LITTLE,  blurb: 'A little bigger, a little bolder.', req: 2 },
+    { key: 'upgraded', name: `Growing ${bixiName}`, img: IMG_GLOWUP,  blurb: 'All grown up, with a flower crown.', req: 15 },
   ];
 
   const selectStyle = async (st: StyleDef) => {
     if (busy || st.key === current) return;
-    if (st.locked) { Alert.alert('Locked', `Keep a ${UNLOCK_STREAK}-day streak going to unlock this look.`); return; }
+    if (best < st.req) { Alert.alert('Locked', `Keep a ${st.req}-day streak going to unlock this look.`); return; }
     const prev = current;
     useBixi.setState({ bixiStyle: st.key });
     if (IS_ONLINE && s.pairId) {
@@ -57,16 +59,17 @@ export default function Wardrobe() {
         <View style={styles.grid}>
           {STYLES.map((st) => {
             const selected = st.key === current;
+            const locked = best < st.req;
             return (
-              <Pressable key={st.key} onPress={() => selectStyle(st)} style={[styles.card, selected && styles.cardSelected, st.locked && styles.cardLocked]}>
+              <Pressable key={st.key} onPress={() => selectStyle(st)} style={[styles.card, selected && styles.cardSelected, locked && styles.cardLocked]}>
                 <View style={styles.thumb}>
                   <Image source={st.img} style={styles.thumbImg} resizeMode="cover" />
-                  {st.locked && <View style={styles.lockOverlay}><Text style={styles.lockEmoji}>🔒</Text></View>}
+                  {locked && <View style={styles.lockOverlay}><Text style={styles.lockEmoji}>🔒</Text></View>}
                 </View>
-                <Text style={styles.cardName}>{st.name}</Text>
-                <Text style={styles.cardBlurb}>{st.locked ? `Reach a ${UNLOCK_STREAK}-day streak (you’re at ${s.bestStreak ?? 0})` : st.blurb}</Text>
+                <Text style={styles.cardName} numberOfLines={1}>{st.name}</Text>
+                <Text style={styles.cardBlurb}>{locked ? `Reach a ${st.req}-day streak (you’re at ${best})` : st.blurb}</Text>
                 <View style={[styles.pill, selected ? styles.pillOn : styles.pillOff]}>
-                  <Text style={[styles.pillText, selected && styles.pillTextOn]}>{selected ? 'Wearing' : st.locked ? 'Locked' : 'Wear'}</Text>
+                  <Text style={[styles.pillText, selected && styles.pillTextOn]}>{selected ? 'Wearing' : locked ? 'Locked' : 'Wear'}</Text>
                 </View>
               </Pressable>
             );
@@ -84,8 +87,8 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.serif, fontSize: 28, color: '#f5efe3' },
   sub: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.6)', marginTop: 12, lineHeight: 20 },
   section: { fontFamily: fonts.sansSemibold, fontSize: 13, color: 'rgba(245,239,227,0.5)', letterSpacing: 1, textTransform: 'uppercase', marginTop: 24, marginBottom: 12 },
-  grid: { flexDirection: 'row', gap: 12 },
-  card: { flex: 1, backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 18, padding: 14, alignItems: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  card: { width: '47.5%', backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 18, padding: 14, alignItems: 'center' },
   cardSelected: { borderColor: '#e8a3c4', backgroundColor: 'rgba(232,163,196,0.10)' },
   cardLocked: { opacity: 0.75 },
   thumb: { width: '100%', height: 150, borderRadius: 14, backgroundColor: 'rgba(245,239,227,0.06)', overflow: 'hidden', marginBottom: 10 },

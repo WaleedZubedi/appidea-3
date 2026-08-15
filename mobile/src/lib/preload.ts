@@ -29,8 +29,6 @@ const MODULES: number[] = [
   require('../../assets/bixi/sad_shower.mp4'),
   require('../../assets/bixi/sad_stretch.mp4'),
   require('../../assets/bixi/sad_sun.mp4'),
-  require('../../assets/bixi/nose.mp4'),
-  require('../../assets/bixi/nose2.mp4'),
   require('../../assets/bixi/ritual1.mp4'),
   require('../../assets/bixi/ritual2.mp4'),
   require('../../assets/bixi/ritual3.mp4'),
@@ -47,6 +45,24 @@ const MODULES: number[] = [
   require('../../assets/bixi/up_shower.mp4'),
   require('../../assets/bixi/up_stretch.mp4'),
   require('../../assets/bixi/up_sun.mp4'),
+  // little ("Little Bixi") skin — day-2 growth
+  require('../../assets/bixi/lil_idle.mp4'),
+  require('../../assets/bixi/lil_feed.mp4'),
+  require('../../assets/bixi/lil_water.mp4'),
+  require('../../assets/bixi/lil_pet.mp4'),
+  require('../../assets/bixi/lil_read.mp4'),
+  require('../../assets/bixi/lil_shower.mp4'),
+  require('../../assets/bixi/lil_stretch.mp4'),
+  require('../../assets/bixi/lil_scroll.mp4'),
+  require('../../assets/bixi/lil_sun.mp4'),
+  // little-skin gift cinematics (give / accepted / hug)
+  require('../../assets/bixi/lil_flower_give.mp4'),
+  require('../../assets/bixi/lil_flower_accepted.mp4'),
+  require('../../assets/bixi/lil_hug_give.mp4'),
+  // growing-skin gift cinematics
+  require('../../assets/bixi/up_flower_give.mp4'),
+  require('../../assets/bixi/up_flower_accepted.mp4'),
+  require('../../assets/bixi/up_hug_give.mp4'),
   // gifts
   require('../../assets/bixi/hug.mp4'),
   require('../../assets/bixi/hug_give.mp4'),
@@ -56,11 +72,13 @@ const MODULES: number[] = [
   // posters (frame-0 covers)
   require('../../assets/bixi/idle_poster.jpg'),
   require('../../assets/bixi/up_idle_poster.jpg'),
+  require('../../assets/bixi/lil_idle_poster.jpg'),
   require('../../assets/bixi/sad_poster.jpg'),
   require('../../assets/bixi/dormant_poster.jpg'),
   // ── key images (wardrobe + coin + tulip + splash) ──
   require('../../assets/images/coin.png'),
   require('../../assets/images/look_classic.png'),
+  require('../../assets/images/look_little.png'),
   require('../../assets/images/look_glowup.png'),
   require('../../assets/images/gift_flower.png'),
   require('../../assets/images/gift_hug.png'),

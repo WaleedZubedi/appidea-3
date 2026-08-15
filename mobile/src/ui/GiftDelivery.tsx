@@ -13,22 +13,46 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { GiftKind } from '@/lib/api';
+import type { BixiStyle } from '@/game/types';
 import { fonts } from '@/theme/typography';
 
-const FLOWER_GIVE = require('../../assets/bixi/flower_give.mp4');
-const FLOWER_ACCEPTED = require('../../assets/bixi/flower_accepted.mp4');
-const HUG_GIVE = require('../../assets/bixi/hug_give.mp4');
+const IDLE = require('../../assets/bixi/idle_happy.mp4');
 const UP_IDLE = require('../../assets/bixi/up_idle.mp4');
-const FLOWER_ACCEPTED_MS = 5042 + 120;
-const HUG_MS = 9208 + 120;
+const LIL_IDLE = require('../../assets/bixi/lil_idle.mp4');
+// per-skin gift clip sets (flower give / flower accepted / hug) + their durations (ms)
+const GIFTS = {
+  base: {
+    flowerGive: require('../../assets/bixi/flower_give.mp4'),
+    flowerAccepted: require('../../assets/bixi/flower_accepted.mp4'),
+    hugGive: require('../../assets/bixi/hug_give.mp4'),
+    acceptMs: 5042 + 120,
+    hugMs: 11625 + 120,
+  },
+  little: {
+    flowerGive: require('../../assets/bixi/lil_flower_give.mp4'),
+    flowerAccepted: require('../../assets/bixi/lil_flower_accepted.mp4'),
+    hugGive: require('../../assets/bixi/lil_hug_give.mp4'),
+    acceptMs: 958 + 120,
+    hugMs: 10083 + 120,
+  },
+  upgraded: {
+    flowerGive: require('../../assets/bixi/up_flower_give.mp4'),
+    flowerAccepted: require('../../assets/bixi/up_flower_accepted.mp4'),
+    hugGive: require('../../assets/bixi/up_hug_give.mp4'),
+    acceptMs: 5042 + 120,
+    hugMs: 9208 + 120,
+  },
+};
 const IDLE_HOLD_MS = 2600;
 
-export function GiftDelivery({ kind, line, onDone }: { kind: GiftKind; line: string; onDone: () => void }) {
+export function GiftDelivery({ kind, line, style = 'original', onDone }: { kind: GiftKind; line: string; style?: BixiStyle; onDone: () => void }) {
+  const g = style === 'little' ? GIFTS.little : style === 'upgraded' ? GIFTS.upgraded : GIFTS.base; // gift clips match the active skin
+  const idleSrc = style === 'little' ? LIL_IDLE : style === 'upgraded' ? UP_IDLE : IDLE;
   const [step, setStep] = useState<'give' | 'accepted' | 'idle'>('give');
-  const flowerGive = useVideoPlayer(FLOWER_GIVE, (p) => { p.loop = true; p.muted = true; });
-  const flowerAccepted = useVideoPlayer(FLOWER_ACCEPTED, (p) => { p.loop = false; p.muted = true; });
-  const hugGive = useVideoPlayer(HUG_GIVE, (p) => { p.loop = false; p.muted = true; });
-  const idle = useVideoPlayer(UP_IDLE, (p) => { p.loop = true; p.muted = true; });
+  const flowerGive = useVideoPlayer(g.flowerGive, (p) => { p.loop = true; p.muted = true; });
+  const flowerAccepted = useVideoPlayer(g.flowerAccepted, (p) => { p.loop = false; p.muted = true; });
+  const hugGive = useVideoPlayer(g.hugGive, (p) => { p.loop = false; p.muted = true; });
+  const idle = useVideoPlayer(idleSrc, (p) => { p.loop = true; p.muted = true; });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduled = useRef('');
 
@@ -46,8 +70,8 @@ export function GiftDelivery({ kind, line, onDone }: { kind: GiftKind; line: str
     try { player.currentTime = 0; player.play(); } catch {}
     if (scheduled.current === step) return;
     scheduled.current = step;
-    if (step === 'give' && kind === 'hug') timer.current = setTimeout(() => setStep('idle'), HUG_MS);
-    else if (step === 'accepted') timer.current = setTimeout(() => setStep('idle'), FLOWER_ACCEPTED_MS);
+    if (step === 'give' && kind === 'hug') timer.current = setTimeout(() => setStep('idle'), g.hugMs);
+    else if (step === 'accepted') timer.current = setTimeout(() => setStep('idle'), g.acceptMs);
     else if (step === 'idle') timer.current = setTimeout(onDone, IDLE_HOLD_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, step]);

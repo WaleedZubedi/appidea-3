@@ -19,7 +19,7 @@ import { GlowNote } from '@/ui/GlowNote';
 import { actBothHere, actCare, actClaim, actInvite, actRevive } from '@/game/actions';
 import { subscribe } from '@/game/sync';
 import { invitePreview, markGiftsDelivered, presenceForPair, reactionChannel, sendGift, type GiftKind, type InvitePreview } from '@/lib/api';
-import { DEV_TOOLS, IS_ONLINE, UNIVERSAL_LINK_HOST } from '@/lib/config';
+import { IS_ONLINE, UNIVERSAL_LINK_HOST } from '@/lib/config';
 import { enableNotifications, notifStatus } from '@/lib/push';
 import { track } from '@/lib/analytics';
 import { useAuth } from '@/lib/session';
@@ -98,24 +98,6 @@ const BOTH_HERE_SAD_LINES = [
   'you’re both here… that helps.', 'even low, you two lift me.', 'my two people. i needed this.',
   'together — maybe i’ll be okay.', 'you both came. that means a lot.', 'a little brighter with you both here.',
   'it’s easier with the two of you.', 'you’re here together. i feel it.',
-];
-// purely-cosmetic nose-poke: he gets (adorably) annoyed. No mood effect at all.
-const NOSE_LINES = [
-  'hey. that’s my nose.',
-  'boop me again, i dare you.',
-  'excuse you?!',
-  'i felt that. rude.',
-  'stop poking me, please 😤',
-];
-// he only "falls for" the poke once every couple hours — after that he's wise to
-// it: no animation, just a smug little line while the idle keeps playing.
-// (~2h in production; ~20s on dev/preview builds so both states are testable.)
-const NOSE_COOLDOWN_MS = DEV_TOOLS ? 20 * 1000 : 2 * 60 * 60 * 1000;
-const NOSE_COOLDOWN_LINES = [
-  'i saw that coming ahaha',
-  'nice try. i saw that one 😏',
-  'too slow, i felt it coming.',
-  'ha! not falling for it again.',
 ];
 // gift delivery lines — Bixi speaks when a gift arrives. {sender} = the partner
 // who sent it, {me} = the recipient. Alternated via the shuffle-bag.
@@ -406,24 +388,6 @@ export default function Home() {
   const reactSend = useRef<((key: string) => void) | null>(null);
   const lastArrivalAt = useRef(0);
 
-  // one-time "poke his nose" hint — persisted, so it only ever appears once
-  const noseHintSeen = useBixi((st) => st.noseHintSeen);
-  const [noseHint, setNoseHint] = useState(false);
-  const noseHintFade = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (noseHintSeen) return;
-    const t = setTimeout(() => setNoseHint(true), 2000); // let Home settle first
-    return () => clearTimeout(t);
-  }, [noseHintSeen]);
-  useEffect(() => {
-    if (!noseHint) return;
-    useBixi.getState().markNoseHintSeen(); // mark immediately → never shows again
-    Animated.timing(noseHintFade, { toValue: 1, duration: 350, useNativeDriver: true }).start();
-    const t = setTimeout(() => {
-      Animated.timing(noseHintFade, { toValue: 0, duration: 400, useNativeDriver: true }).start(() => setNoseHint(false));
-    }, 5000);
-    return () => clearTimeout(t);
-  }, [noseHint, noseHintFade]);
   // the "both keepers here" celebration — fire once per ~10s across every trigger
   // (my presence, the bloom moment, and my partner's broadcast can all land at once).
   const fireArrival = () => {
@@ -692,23 +656,6 @@ export default function Home() {
     }).catch(() => {});
   };
 
-  // Poke his nose → grumpy clip + an annoyed line, but only once every ~2h.
-  // While on cooldown he just smirks ("i saw that coming") and the idle keeps
-  // playing — no animation, no timer shown. PURELY COSMETIC: the only state it
-  // touches is the local reaction/dialog + a persisted timestamp (actionAt.nose,
-  // which nothing else reads) — mood, vitals, streak and the relay are untouched.
-  const pokeNose = () => {
-    tapHaptic();
-    const last = useBixi.getState().actionAt?.['nose'] ?? 0;
-    if (Date.now() - last < NOSE_COOLDOWN_MS) {
-      showDialog(nextLine('nose_cd', NOSE_COOLDOWN_LINES)); // smug, idle keeps playing
-      return;
-    }
-    useBixi.getState().noteAction('nose'); // start the cooldown (persisted timestamp)
-    setReaction({ key: 'nose', at: Date.now() });
-    showDialog(nextLine('nose', NOSE_LINES));
-  };
-
   // soft-ask for notifications at an emotional peak (just after a care action).
   // Self-gating so it's safe to call every time: caps at 3 asks total, spaces them
   // 48h apart, and never nags once the user has hard-denied at the OS level
@@ -845,10 +792,10 @@ export default function Home() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      <BixiHero stage={s.growthStage} mood={moodState} reaction={reaction} upgraded={s.bixiStyle === 'upgraded'} />
+      <BixiHero stage={s.growthStage} mood={moodState} reaction={reaction} style={s.bixiStyle} />
       {/* gift cinematic plays in the Bixi layer — the home UI (header/footer)
           renders after this, so it stays visible on top while the gift plays */}
-      {giftOverlay && <GiftDelivery kind={giftOverlay.kind} line={giftOverlay.line} onDone={() => finishGift(giftOverlay.kind)} />}
+      {giftOverlay && <GiftDelivery kind={giftOverlay.kind} line={giftOverlay.line} style={s.bixiStyle} onDone={() => finishGift(giftOverlay.kind)} />}
 
       {/* received a gift → send one back? (custom modal) */}
       <Modal visible={!!replyKind} transparent animationType="fade" onRequestClose={() => setReplyKind(null)}>
@@ -899,10 +846,6 @@ export default function Home() {
         </Pressable>
       </Modal>
 
-      {/* cosmetic nose-poke hotspot over Bixi's face — grumpy clip + line, no
-          mood change. Sits above the video; nothing else is centred here, and
-          any panel/modal renders later so it blocks this while open. */}
-      {!giftOverlay && <Pressable style={styles.noseHotspot} onPress={pokeNose} hitSlop={4} accessibilityLabel="Boop Bixi's nose" />}
 
       <SafeAreaView edges={['top']} style={styles.header} pointerEvents="box-none">
         <View style={styles.headerLeft}>
@@ -1009,14 +952,6 @@ export default function Home() {
           />
         ))}
       </View>
-
-      {noseHint && (
-        <Animated.View style={[styles.noseHintWrap, { opacity: noseHintFade }]} pointerEvents="none">
-          <View style={styles.noseHintPill}>
-            <Text style={styles.noseHintTxt}>psst… tap {s.bixiName}’s nose for trouble 😏</Text>
-          </View>
-        </Animated.View>
-      )}
 
       <DialogBubble dialog={dialog} onDone={() => setDialog(null)} />
 
@@ -1403,16 +1338,6 @@ const styles = StyleSheet.create({
   streakStatNum: { fontFamily: fonts.serifSemibold, fontSize: 22, color: CREAM },
   streakStatLbl: { fontFamily: fonts.sans, fontSize: 11, color: DIM, marginTop: 2 },
   root: { flex: 1, backgroundColor: BG },
-  // invisible tap target over Bixi's face/nose (centred; ~40–56% of the height)
-  noseHotspot: { position: 'absolute', top: '38%', left: '50%', marginLeft: -80, width: 160, height: 150 },
-  // one-time hint pill, tucked just under Bixi so it clearly points at him
-  noseHintWrap: { position: 'absolute', top: '54%', left: 24, right: 24, alignItems: 'center' },
-  noseHintPill: {
-    backgroundColor: 'rgba(20,12,6,0.82)', borderColor: 'rgba(245,239,227,0.18)', borderWidth: 1,
-    borderRadius: 20, paddingHorizontal: 16, paddingVertical: 9,
-    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
-  },
-  noseHintTxt: { fontFamily: fonts.sansSemibold, fontSize: 13, color: CREAM, textAlign: 'center' },
 
   bixiTapZone: { position: 'absolute', top: '20%', bottom: '34%', left: 96, right: 96 },
 
