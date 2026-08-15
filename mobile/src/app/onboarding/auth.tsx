@@ -116,9 +116,9 @@ export default function Auth() {
 
   const friendlyAuthError = (m: string): string => {
     const s = m.toLowerCase();
-    if (s.includes('already registered') || s.includes('already exists')) return 'That email already has an account — sign in instead.';
+    if (s.includes('already registered') || s.includes('already exists')) return 'That email already has an account - sign in instead.';
     if (s.includes('invalid login')) return 'Wrong email or password.';
-    if (s.includes('not confirmed')) return 'Email confirmation is still on for this project — turn it off in Supabase, or sign in.';
+    if (s.includes('not confirmed')) return 'Email confirmation is still on for this project - turn it off in Supabase, or sign in.';
     if (s.includes('for security') || s.includes('rate')) return 'Hang on a few seconds, then try again.';
     return m;
   };
@@ -134,7 +134,7 @@ export default function Auth() {
         router.replace('/(tabs)');
         return;
       } catch {
-        /* used/expired — fall through */
+        /* used/expired - fall through */
       }
     }
     if (isUp) {

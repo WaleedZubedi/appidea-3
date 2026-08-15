@@ -21,7 +21,7 @@ Notifications.setNotificationHandler({
 
 /**
  * Current OS notification permission, without prompting. `canAskAgain` is false
- * once the user has hard-denied at the OS level — so the soft-ask modal knows to
+ * once the user has hard-denied at the OS level - so the soft-ask modal knows to
  * stop pestering (a re-ask could never surface the native prompt again).
  */
 export async function notifStatus(): Promise<{ granted: boolean; canAskAgain: boolean }> {

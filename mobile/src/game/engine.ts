@@ -1,5 +1,5 @@
 /**
- * Bixi mood/streak engine — pure functions + tuned constants (docs/DECISIONS.md Area 12).
+ * Bixi mood/streak engine - pure functions + tuned constants (docs/DECISIONS.md Area 12).
  *
  * Tone: slow-to-gain + unforgiving. Gains are small; decay only bites when IGNORED
  * (not a constant drain), so a consistent keeper climbs while a neglectful one drifts.
@@ -18,7 +18,7 @@ export const MOOD = {
   danceAt: 90,
 } as const;
 
-/** slow gains — Area 12 */
+/** slow gains - Area 12 */
 export const GAIN = {
   daily: 2, // Interaction of the Day (the streak-keeper)
   permanent: 1, // Feed / Pet / Water each
@@ -41,7 +41,7 @@ export const REMIND_AT_HOURS = 20; // "Bixi misses you" nudge
 
 export const GRADUATION_STREAK = 100; // the "I'm okay with only you" permanent unlock
 
-/** vitals model (docs/FLOW.md v2) — mirrors the server _bixi_const() numbers. */
+/** vitals model (docs/FLOW.md v2) - mirrors the server _bixi_const() numbers. */
 export const VITALS = {
   feedRefill: 1,
   waterRefill: 1,
@@ -163,11 +163,11 @@ export function driftedKeepers(state: BixiState, now: number): Keeper[] {
 }
 
 /** derive the visual/mood state (Area 2 + Area 12). */
-// Mood status is a straight band of the mood meter (0–100). Dormant is simply
-// the lowest band — when the meter craters below 5 — so status always tracks
+// Mood status is a straight band of the mood meter (0-100). Dormant is simply
+// the lowest band - when the meter craters below 5 - so status always tracks
 // the number. The one non-meter case kept is "sad" (paired, a keeper absent).
 export function deriveMoodState(state: BixiState, _now: number): MoodState {
-  // Mood follows the METERS only. A keeper being away no longer forces "sad" —
+  // Mood follows the METERS only. A keeper being away no longer forces "sad" -
   // absence is conveyed by the miss banner + per-action dialog, not his mood.
   const m = state.mood; // 0.30·feed + 0.30·water + 0.40·avg bond
   if (m < 5) return 'dormant';
@@ -209,7 +209,7 @@ export function simulateElapsed(
   const mode = modeOf(state.keepers);
   const patch: Partial<BixiState> = {};
 
-  // --- vitals drain (continuous, IDEMPOTENT via vitalsUpdatedAt) — mirrors server ---
+  // --- vitals drain (continuous, IDEMPOTENT via vitalsUpdatedAt) - mirrors server ---
   const vFrom = state.vitalsUpdatedAt ?? state.createdAt;
   const vh = (now - vFrom) / HOUR;
   let feed = state.feed;

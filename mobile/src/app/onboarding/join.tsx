@@ -44,7 +44,7 @@ export default function Join() {
   // NOTE: intentionally NO auto-focus. Programmatically focusing this field
   // while arriving from the password screen is what let iOS latch its armed
   // strong-password AutoFill onto it (yellow overlay, no border radius, taps
-  // hijacked). The user taps to focus — exactly like the working name field.
+  // hijacked). The user taps to focus - exactly like the working name field.
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -53,11 +53,11 @@ export default function Join() {
 
   const friendlyError = (e: unknown): string => {
     const m = (e as { message?: string })?.message ?? '';
-    if (m.includes('cannot_join_own_bixi')) return 'That’s your own code — share it with your person instead.';
+    if (m.includes('cannot_join_own_bixi')) return 'That’s your own code - share it with your person instead.';
     if (m.includes('leave_partner_first')) return 'You’re already co-parenting a Bixi. Leave that one first (You → Leave co-parent).';
-    if (m.includes('already_has_bixi')) return 'You already have a Bixi — leave it first to join another.';
+    if (m.includes('already_has_bixi')) return 'You already have a Bixi - leave it first to join another.';
     if (m.includes('invite_used')) return 'That invite has already been used.';
-    if (m.includes('invite_expired')) return 'That invite has expired — ask for a fresh code.';
+    if (m.includes('invite_expired')) return 'That invite has expired - ask for a fresh code.';
     if (m.includes('invalid_invite')) return 'We couldn’t find that code. Double-check it and try again.';
     if (m.includes('pair_full')) return 'That Bixi already has two keepers.';
     if (m.includes('authenticated')) return 'Please sign in again to join.';
@@ -116,7 +116,7 @@ export default function Join() {
             <Text style={styles.eyebrow}>ENTER THEIR 4-LETTER CODE</Text>
             <Text style={styles.lede}>Ask your person for the code on their Home screen.</Text>
 
-            {/* one real, full-size, visible input — reliably accepts typing */}
+            {/* one real, full-size, visible input - reliably accepts typing */}
             <TextInput
               ref={inputRef}
               value={code}
@@ -162,7 +162,7 @@ export default function Join() {
                 <Text style={styles.cardMeta}>caring since Day {String(preview.day).padStart(3, '0')}</Text>
               ) : null}
               <Text style={styles.cardBody}>
-                Once you join, {bixiLabel} blooms — and you're both his keepers.
+                Once you join, {bixiLabel} blooms - and you're both his keepers.
               </Text>
             </View>
 

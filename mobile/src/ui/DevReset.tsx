@@ -1,8 +1,8 @@
 /**
- * TEMPORARY dev tool — a floating bar on every screen for fast test resets.
+ * TEMPORARY dev tool - a floating bar on every screen for fast test resets.
  * Two actions:
- *   ↺ Onboarding      — sign out + clear local state → intro (account kept)
- *   🗑 Delete account  — delete this account + its Bixi → intro
+ *   ↺ Onboarding      - sign out + clear local state → intro (account kept)
+ *   🗑 Delete account  - delete this account + its Bixi → intro
  * Remove this component (and its mount in app/_layout.tsx) before shipping.
  */
 import { useRouter } from 'expo-router';

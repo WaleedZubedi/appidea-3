@@ -41,7 +41,7 @@ export default function JoinDeepLink() {
           inviter = p.inviter_name ?? '';
           bixi = p.bixi_name ?? '';
         } catch {
-          /* invalid/expired — the auth screen still lets them sign up */
+          /* invalid/expired - the auth screen still lets them sign up */
         }
         router.replace({ pathname: '/onboarding/auth', params: { invite: code, inviter, bixi } });
         return;
@@ -51,7 +51,7 @@ export default function JoinDeepLink() {
         await actClaim(code);
         router.replace('/(tabs)');
       } catch {
-        // maybe I'm already in this pair (re-tapped the link) — check the server, then route
+        // maybe I'm already in this pair (re-tapped the link) - check the server, then route
         await hydrate().catch(() => {});
         if (useBixi.getState().pairId) router.replace('/(tabs)');
         else router.replace({ pathname: '/onboarding/join', params: { code } });

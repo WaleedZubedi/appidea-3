@@ -74,7 +74,7 @@ function applyBundle(b: api.PairBundle, uid: string | null) {
 }
 
 /**
- * Apply the authoritative `bixi_state` an action RPC already returns — so the
+ * Apply the authoritative `bixi_state` an action RPC already returns - so the
  * actor's meters/mood/streak update on the SAME round-trip, instead of waiting
  * for a second `hydrate()` (that lag was why phone-1 updated after the partner).
  */
@@ -100,7 +100,7 @@ function applyServerState(st: api.ServerBixiState) {
 
 /**
  * Pull the full authoritative state for my pair (or clear if I have none yet).
- * PURE READ — never writes, so a realtime-triggered hydrate can't re-trigger
+ * PURE READ - never writes, so a realtime-triggered hydrate can't re-trigger
  * realtime (that infinite loop was the source of the lag). Decay is settled
  * separately by `settle()` on app-open + the 15-min cron.
  */
@@ -121,7 +121,7 @@ export async function hydrate(): Promise<string | null> {
   }
   const b = await api.getPairBundle(pairId);
   if (b) applyBundle(b, uid);
-  // shared wallet + any gifts waiting (best-effort — never block hydrate)
+  // shared wallet + any gifts waiting (best-effort - never block hydrate)
   try {
     const g = await api.giftState(pairId);
     useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [] });
@@ -136,11 +136,11 @@ export async function settle(): Promise<void> {
   try {
     pairId = await api.getMyPairId();
   } catch {
-    return; // transient read failure — keep current state, retry next open
+    return; // transient read failure - keep current state, retry next open
   }
   if (pairId) await api.recomputePair(pairId).catch(() => {});
   // ALWAYS reconcile: hydrate rewrites the store's pairId to the truth (or clears
-  // it). This heals a stale pairId left over from a join/leave — the source of
+  // it). This heals a stale pairId left over from a join/leave - the source of
   // the `not_a_member` errors when an RPC fired against a pair we'd left.
   await hydrate().catch(() => {});
 }
@@ -154,7 +154,7 @@ export async function onlineHatch(
   // set the pair id immediately so leaving the hatch screen is instant (was
   // waiting on hydrate + createInvite → the long load after the final frame)
   useBixi.setState({ pairId, onboarded: true, reaction: { line: REACTION_HATCH, at: Date.now() } });
-  // full state + the invite code load in the background — don't block navigation
+  // full state + the invite code load in the background - don't block navigation
   void hydrate().catch(() => {});
   if (paired) {
     void api
@@ -206,7 +206,7 @@ export async function onlineInvite(): Promise<string> {
   return inv.code;
 }
 
-/** "both here now" — server enforces the once-per-20h bonus; fire the moment only when granted. */
+/** "both here now" - server enforces the once-per-20h bonus; fire the moment only when granted. */
 export async function onlineBothHere(): Promise<void> {
   const s = useBixi.getState();
   if (!s.pairId) return;
@@ -245,7 +245,7 @@ export async function onlineSetMute(muted: boolean): Promise<void> {
   await hydrate();
 }
 
-// permanent reasons a claim can't succeed — everything else is treated as transient
+// permanent reasons a claim can't succeed - everything else is treated as transient
 const CLAIM_TERMINAL = /invalid_invite|invite_used|invite_expired|cannot_join_own_bixi|already_has_bixi|leave_partner_first|pair_full/i;
 
 export async function onlineClaim(token: string): Promise<void> {
@@ -261,7 +261,7 @@ export async function onlineClaim(token: string): Promise<void> {
   }
   useBixi.setState({ reaction: { line: REACTION_BLOOM, at: Date.now() } });
   // never let a transient post-claim hydrate hiccup make a SUCCESSFUL join look
-  // failed — and make sure we land on a FULLY populated pair before navigating
+  // failed - and make sure we land on a FULLY populated pair before navigating
   // home (a half-loaded state was crashing the home screen right after joining).
   await hydrate().catch(() => {});
   if (!useBixi.getState().pairId) await hydrate().catch(() => {});

@@ -95,7 +95,7 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const s = useBixi();
   const [hint, setHint] = useState(false);
-  // on app open, nudge toward gifting — but only when it's actually usable, and
+  // on app open, nudge toward gifting - but only when it's actually usable, and
   // no more than once every 48h.
   useEffect(() => {
     const paired = s.keepers.length >= 2;

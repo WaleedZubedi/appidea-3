@@ -1,5 +1,5 @@
 /**
- * BixiLoader — the warm "waking Bixi up" screen shown while the app finishes
+ * BixiLoader - the warm "waking Bixi up" screen shown while the app finishes
  * booting (auth restore + first server sync). It keeps the splash art on screen
  * so the hand-off from the native splash is seamless, then fades cute little
  * status lines over it while the user waits.

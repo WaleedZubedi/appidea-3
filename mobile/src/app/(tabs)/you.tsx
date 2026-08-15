@@ -85,7 +85,7 @@ export default function You() {
   const [notif, setNotif] = useState(s.notificationsAsked);
   const [busy, setBusy] = useState(false);
 
-  // rename Bixi — once every 30 days
+  // rename Bixi - once every 30 days
   const [renameOpen, setRenameOpen] = useState(false);
   const [nameInput, setNameInput] = useState(s.bixiName);
   const [renameBusy, setRenameBusy] = useState(false);
@@ -140,7 +140,7 @@ export default function You() {
   const leave = () => {
     Alert.alert(
       'Leave co-parent?',
-      `Bixi stays with ${partner?.name ?? 'your person'} as a solo unit — his history is kept. This starts a 24-hour cooling-off (you can undo until then). Earned stages and the companion are never taken away.`,
+      `Bixi stays with ${partner?.name ?? 'your person'} as a solo unit - his history is kept. This starts a 24-hour cooling-off (you can undo until then). Earned stages and the companion are never taken away.`,
       [
         { text: 'Keep together', style: 'cancel' },
         { text: 'Start leaving', style: 'destructive', onPress: () => void actRequestLeave() },
@@ -155,7 +155,7 @@ export default function You() {
     Alert.alert(
       'Delete account & data?',
       paired
-        ? `This permanently deletes your account. ${s.bixiName} stays with ${partner?.name ?? 'your person'} as a solo unit — their data is never touched. This cannot be undone.`
+        ? `This permanently deletes your account. ${s.bixiName} stays with ${partner?.name ?? 'your person'} as a solo unit - their data is never touched. This cannot be undone.`
         : `This permanently deletes your account, ${s.bixiName}, and all history. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -232,7 +232,7 @@ export default function You() {
               />
               <View style={styles.sep} />
               {leavePendingAt ? (
-                <Row label={`Leaving in ~${leaveHoursLeft}h — tap to undo`} onPress={undoLeave} chevron />
+                <Row label={`Leaving in ~${leaveHoursLeft}h - tap to undo`} onPress={undoLeave} chevron />
               ) : (
                 <Row label="Leave co-parent" onPress={leave} danger />
               )}
@@ -257,7 +257,7 @@ export default function You() {
           <Row
             label="Sign out"
             onPress={() => {
-              Alert.alert('Sign out?', 'You can sign back in anytime — your Bixi is safe.', [
+              Alert.alert('Sign out?', 'You can sign back in anytime - your Bixi is safe.', [
                 { text: 'Cancel', style: 'cancel' },
                 {
                   text: 'Sign out',

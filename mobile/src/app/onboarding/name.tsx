@@ -81,7 +81,7 @@ export default function Name() {
             <Txt style={styles.eyebrow}>NAME YOUR SPECIMEN</Txt>
             <Txt style={styles.h1}>What will you{'\n'}call <Txt style={styles.h1em}>him?</Txt></Txt>
             <Txt style={styles.sub}>
-              He’s always a <Txt style={styles.subStrong}>Bixi</Txt> — give yours a nickname only the two of you use.
+              He’s always a <Txt style={styles.subStrong}>Bixi</Txt> - give yours a nickname only the two of you use.
             </Txt>
 
             <View style={styles.nameWrap}>

@@ -1,7 +1,7 @@
 /**
  * Runtime config. When EXPO_PUBLIC_SUPABASE_URL + ANON_KEY are set, the app runs in
  * ONLINE mode (real auth + server-authoritative Bixi). When unset, it runs the fully
- * local offline simulation (the demo) — nothing here throws either way.
+ * local offline simulation (the demo) - nothing here throws either way.
  */
 export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 export const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
@@ -15,7 +15,7 @@ export const UNIVERSAL_LINK_HOST = 'bixi.world';
 /** EAS projectId for Expo push (set after `eas init`) */
 export const EAS_PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? '';
 
-/** RevenueCat public SDK key (Apple). Public + write-only — safe to ship in the
+/** RevenueCat public SDK key (Apple). Public + write-only - safe to ship in the
  * binary (same class as the Supabase anon key). Drives the coin-pack purchases. */
 export const REVENUECAT_APPLE_KEY =
   process.env.EXPO_PUBLIC_REVENUECAT_APPLE_KEY ?? 'appl_ebWxpLgMXvNueQaZJgrXIOmVVbH';
@@ -32,7 +32,7 @@ export const DEV_TOOLS = __DEV__ || process.env.EXPO_PUBLIC_DEV_TOOLS === '1';
 export const GOOGLE_SIGNIN = false;
 
 /**
- * PostHog analytics. The key is a PUBLIC, write-only project key — safe to ship
+ * PostHog analytics. The key is a PUBLIC, write-only project key - safe to ship
  * in the app binary (same class as the Supabase anon key). Override via env if
  * you ever rotate it. When it doesn't look like a `phc_` key, analytics no-ops.
  */
@@ -43,7 +43,7 @@ export const ANALYTICS_ON = POSTHOG_KEY.startsWith('phc_');
 
 /**
  * Legal pages, hosted alongside the marketing site. Update LEGAL_BASE if the
- * domain changes — Apple review requires these URLs to be live and reachable.
+ * domain changes - Apple review requires these URLs to be live and reachable.
  */
 export const LEGAL_BASE = 'https://bixi.world';
 export const TERMS_URL = `${LEGAL_BASE}/terms.html`;

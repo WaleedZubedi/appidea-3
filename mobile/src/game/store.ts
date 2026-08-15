@@ -1,7 +1,7 @@
 /**
  * Bixi store (Zustand + AsyncStorage). Client-side simulation for this build.
  * A single device can still experience "paired" via dev partner-simulation actions
- * (setPartnerPresence / simulatePartnerReturn) — there's no real 2nd device yet.
+ * (setPartnerPresence / simulatePartnerReturn) - there's no real 2nd device yet.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
@@ -64,7 +64,7 @@ interface Store extends BixiState {
   /** last time the "send a gift" nav hint was shown (re-shown every 48h) */
   giftHintAt: number;
   markGiftHintShown: () => void;
-  /** highest streak the user has acknowledged in the Growth tab — drives the
+  /** highest streak the user has acknowledged in the Growth tab - drives the
    * "new milestone" glow on the growth nav icon */
   growthSeenStreak: number;
   markGrowthSeen: () => void;
@@ -73,7 +73,7 @@ interface Store extends BixiState {
   notifLastAskAt: number;
   noteNotifAsked: () => void;
   /** the activity anchor (last-care epoch) we last showed the "welcome back" bubble
-   * for — dedupes so a returning user is greeted once per real absence */
+   * for - dedupes so a returning user is greeted once per real absence */
   welcomeBackAnchor: number;
   markWelcomeBack: (anchor: number) => void;
 
@@ -389,7 +389,7 @@ export const useBixi = create<Store>()(
             at: now,
             kind: 'daily',
             by: keeperId,
-            text: `${me?.name ?? 'A keeper'} shared today's moment — ${daily.label} ${daily.emoji}.`,
+            text: `${me?.name ?? 'A keeper'} shared today's moment - ${daily.label} ${daily.emoji}.`,
             keepsake: true,
           });
         }
@@ -443,7 +443,7 @@ export const useBixi = create<Store>()(
           };
         }
 
-        // complete revive — he comes back starving (vitals floored to the revive level)
+        // complete revive - he comes back starving (vitals floored to the revive level)
         const ceiling = ceilingFor(s);
         const feed = Math.max(s.feed, VITALS.reviveVital);
         const water = Math.max(s.water, VITALS.reviveVital);
@@ -507,7 +507,7 @@ export const useBixi = create<Store>()(
             id: newId(),
             at: now,
             kind: 'bloom',
-            text: `${name} joined. Bixi bloomed — the second keeper has arrived.`,
+            text: `${name} joined. Bixi bloomed - the second keeper has arrived.`,
             keepsake: true,
           }),
         });

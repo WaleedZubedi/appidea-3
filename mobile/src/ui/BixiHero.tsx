@@ -1,5 +1,5 @@
 /**
- * Full-screen Bixi on the Home backdrop — mood-driven idle + mood-driven action
+ * Full-screen Bixi on the Home backdrop - mood-driven idle + mood-driven action
  * reactions, tuned for zero-lag, zero-cut playback.
  *
  * Idle: Content/Thriving → happy loop, else → sad loop, dormant → dormant loop.
@@ -8,12 +8,12 @@
  * Reactions: 9 reaction players are kept preloaded; their SOURCE is swapped
  * between the happy and sad set whenever the mood band flips (an infrequent,
  * non-press moment), so pressing an action always plays an already-decoded clip
- * — no freeze — and a sad Bixi reacts sadly. Each reaction ends on the idle's
+ * - no freeze - and a sad Bixi reacts sadly. Each reaction ends on the idle's
  * first frame, and we restart the idle from frame 0 on hand-off, so there's no
  * cut. Feed has two happy variants (random); the rest are one clip each.
  *
  * The rare ritual / both-here clips share ONE player whose source is loaded with
- * `replaceAsync` (off the UI thread) and only revealed once it's ready — so the
+ * `replaceAsync` (off the UI thread) and only revealed once it's ready - so the
  * swap never blocks (that was the ~10s ritual freeze) and never shows a still.
  *
  * `allowsVideoFrameAnalysis={false}` on every VideoView disables iOS's Live-Text
@@ -50,7 +50,7 @@ const HAPPY: Record<string, { src: number; ms: number }> = {
   scroll: { src: require('../../assets/bixi/scroll.mp4'), ms: 6042 + 120 },
   sun: { src: require('../../assets/bixi/sun.mp4'), ms: 7042 + 120 },
 };
-// sad reaction set — same clip keys; feed2 reuses the single sad feed clip
+// sad reaction set - same clip keys; feed2 reuses the single sad feed clip
 const SAD: Record<string, { src: number; ms: number }> = {
   water: { src: require('../../assets/bixi/sad_water.mp4'), ms: 5042 + 120 },
   pet: { src: require('../../assets/bixi/sad_pet.mp4'), ms: 5042 + 120 },
@@ -63,7 +63,7 @@ const SAD: Record<string, { src: number; ms: number }> = {
   sun: { src: require('../../assets/bixi/sad_sun.mp4'), ms: 6042 + 120 },
 };
 
-// UPGRADED skin — happy set only (idle + 8 actions). Unlocked at a 10-day streak,
+// UPGRADED skin - happy set only (idle + 8 actions). Unlocked at a 10-day streak,
 // shared across the pair. Sad/dormant/ritual/nose fall back to the original clips.
 // feed2 reuses the single upgraded feed clip. Durations probed from the files.
 const HAPPY_UP: Record<string, { src: number; ms: number }> = {
@@ -78,7 +78,7 @@ const HAPPY_UP: Record<string, { src: number; ms: number }> = {
   sun: { src: require('../../assets/bixi/up_sun.mp4'), ms: 5042 + 120 },
 };
 
-// LITTLE skin (day-2 growth) — happy set only (idle + 8 actions). Unlocked at a
+// LITTLE skin (day-2 growth) - happy set only (idle + 8 actions). Unlocked at a
 // 2-day streak; sad/dormant/ritual/nose/gift fall back to the original clips.
 // feed2 reuses the single little feed clip. Durations probed from the files.
 const HAPPY_LIL: Record<string, { src: number; ms: number }> = {
@@ -99,7 +99,7 @@ const ACTION_KEYS: Record<string, string[]> = {
   shower: ['shower'], stretch: ['stretch'], scroll: ['scroll'], sun: ['sun'],
 };
 
-// special one-off clips (mood-independent) — the daily-ritual dances (random of 6)
+// special one-off clips (mood-independent) - the daily-ritual dances (random of 6)
 // and the "both keepers here at once" celebration. Rare events, so a single
 // shared player swaps its source on the fly.
 const RITUAL: { src: number; ms: number }[] = [
@@ -111,7 +111,7 @@ const RITUAL: { src: number; ms: number }[] = [
   { src: require('../../assets/bixi/ritual6.mp4'), ms: 5042 + 120 },
 ];
 const BOTH_HERE = { src: require('../../assets/bixi/both_here.mp4'), ms: 7042 + 120 };
-// gift delivery clips (mood-independent) — played when a gift arrives
+// gift delivery clips (mood-independent) - played when a gift arrives
 const HUG = { src: require('../../assets/bixi/hug.mp4'), ms: 6042 + 120 };
 const FLOWER = { src: require('../../assets/bixi/flower.mp4'), ms: 5042 + 120 };
 
@@ -136,7 +136,7 @@ export function BixiHero({
   const sadBase = useVideoPlayer(SAD_IDLE, (p) => { p.loop = true; p.muted = true; });
   const dormantBase = useVideoPlayer(DORMANT_IDLE, (p) => { p.loop = true; p.muted = true; });
 
-  // one reaction player per clip key — source swapped by mood (see effect below)
+  // one reaction player per clip key - source swapped by mood (see effect below)
   const water = useVideoPlayer(HAPPY.water.src, (p) => { p.loop = false; p.muted = true; });
   const pet = useVideoPlayer(HAPPY.pet.src, (p) => { p.loop = false; p.muted = true; });
   const feed = useVideoPlayer(HAPPY.feed.src, (p) => { p.loop = false; p.muted = true; });
@@ -155,7 +155,7 @@ export function BixiHero({
   const activeBase = happy ? happyBase : dormant ? dormantBase : sadBase;
 
   // pause the non-active idles and hold the active one at frame 0 (matches the
-  // poster) — it isn't started until it's ready (effect below), so on reload the
+  // poster) - it isn't started until it's ready (effect below), so on reload the
   // poster→video hand-off is on the same frame: no snap.
   useEffect(() => {
     [happyBase, sadBase, dormantBase].forEach((p) => { if (p !== activeBase) p.pause(); });
@@ -164,7 +164,7 @@ export function BixiHero({
 
   // swap the reaction set to match the mood band (preloads the mood's clips).
   // replaceAsync (NOT replace): a synchronous replace of all 9 reaction players
-  // on the main thread was THE freeze — it fired whenever the daily ritual (or
+  // on the main thread was THE freeze - it fired whenever the daily ritual (or
   // any care) bumped the mood across the happy/sad line, locking both phones for
   // seconds. Async loads them off-thread; the idle keeps playing meanwhile.
   const loadedMode = useRef('true:original'); // players init with the original happy set
@@ -179,7 +179,7 @@ export function BixiHero({
 
   // the happy idle swaps between original and upgraded ONLY when the skin flips
   // (never on a mood flip) so we don't reload the idle every care action.
-  const loadedSkin = useRef<BixiStyle>(style); // happyBase inits on the CURRENT skin — no first-frame swap
+  const loadedSkin = useRef<BixiStyle>(style); // happyBase inits on the CURRENT skin - no first-frame swap
   useEffect(() => {
     if (loadedSkin.current === style) return;
     loadedSkin.current = style;
@@ -192,7 +192,7 @@ export function BixiHero({
   const dormantStatus = useEvent(dormantBase, 'statusChange', { status: dormantBase.status }).status;
   const baseReady = (happy ? happyStatus : dormant ? dormantStatus : sadStatus) === 'readyToPlay';
 
-  // start the active idle the instant it can play — it's revealed at the same
+  // start the active idle the instant it can play - it's revealed at the same
   // moment (opacity below is gated on baseReady), both from frame 0.
   useEffect(() => {
     if (baseReady) { try { activeBase.play(); } catch {} }
@@ -210,7 +210,7 @@ export function BixiHero({
     // ── SPECIAL (ritual / arrival): the shared player must load a new clip.
     // Load it OFF the UI thread with replaceAsync (this was the ~10s freeze),
     // keep the idle looping until it's ready, then hand off cleanly. A mood flip
-    // or re-render mid-load can't cancel it — only a newer tap (via lastAt).
+    // or re-render mid-load can't cancel it - only a newer tap (via lastAt).
     if (reaction.key === 'ritual' || reaction.key === 'arrival') {
       const c = reaction.key === 'ritual'
         ? RITUAL[Math.floor(Math.random() * RITUAL.length)]

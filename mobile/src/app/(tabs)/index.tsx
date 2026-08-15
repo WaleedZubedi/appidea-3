@@ -45,12 +45,12 @@ const STRETCH = '#8fcf9a';
 const SCROLL = '#7fa8d0';
 const SUN = '#f0c94a';
 
-// What Bixi says on each action, matched to mood — 10 lines each so they feel
+// What Bixi says on each action, matched to mood - 10 lines each so they feel
 // fresh. A shuffle-bag (nextLine) cycles through all of them before any repeat.
 const LINES: { happy: Record<string, string[]>; sad: Record<string, string[]> } = {
   happy: {
     feed: ['yum! more of those, please.', 'tastes like sunshine.', 'okay THAT hit the spot.', 'snack time is the best time.', 'nom nom nom 🌱', 'you always know when i’m hungry.', 'little stars! my favorite.', 'fuel for growing big.', 'mmm, thank you!', 'i could eat these all day.'],
-    water: ['ahh, refreshing!', 'glug glug — perfect.', 'i can feel myself growing.', 'cool and clean, thank you.', 'my leaves are so happy.', 'just what i needed.', 'hydrated and thriving 🌿', 'a little drink, a big smile.', 'you keep me green.', 'sip sip. lovely.'],
+    water: ['ahh, refreshing!', 'glug glug - perfect.', 'i can feel myself growing.', 'cool and clean, thank you.', 'my leaves are so happy.', 'just what i needed.', 'hydrated and thriving 🌿', 'a little drink, a big smile.', 'you keep me green.', 'sip sip. lovely.'],
     pet: ['hehe, that tickles!', 'right there, yes.', 'i love head pats.', 'again? okay, again!', 'warm and cozy.', 'you give the best pats.', '*happy wiggle*', 'i feel so safe with you.', 'more scritches please.', 'this is my favorite part.'],
     books: ['read me another one!', 'i love story time.', 'ooh, what happens next?', 'words are like little seeds.', 'cozy up, let’s read.', 'your voice is my favorite.', 'just one more page?', 'adventure! from the couch.', 'i learned a new word today.', 'books make me feel big.'],
     scroll: ['ooh, look at this one!', 'the little screen is fun.', 'just five more minutes 😅', 'did you see that? cute.', 'scrolling together is nice.', 'so many tiny sprouts online.', 'hehe, funny.', 'you and me and the glow.', 'one more, one more.', 'the internet is wild.'],
@@ -77,10 +77,10 @@ const DORMANT_LOCKED = [
   'not today. i’m sorry.', 'too tired… feed me first?', 'i just want to sleep.', 'later… i promise.',
   'i can’t move right now.', 'please… food and water.',
 ];
-// what he says when BOTH keepers are here at once — shown only when he's happy
+// what he says when BOTH keepers are here at once - shown only when he's happy
 const BOTH_HERE_LINES = [
-  'you’re both here! best day 🌟', 'my two favorite people, together.', 'everyone’s home — i’m so happy!',
-  'both of you at once? the dream.', 'this is my favorite kind of day.', 'together again — i love this.',
+  'you’re both here! best day 🌟', 'my two favorite people, together.', 'everyone’s home - i’m so happy!',
+  'both of you at once? the dream.', 'this is my favorite kind of day.', 'together again - i love this.',
   'my whole world, right here.', 'you both showed up. my heart!', 'the three of us. perfect.',
   'i’ve got everyone i love here.',
 ];
@@ -93,33 +93,33 @@ const MISS_LINES = [
   'wish {who} were here for this too.', 'it’s quiet without {who} around.',
   'i saved a little wave for {who}…', 'come back soon, {who}.',
 ];
-// when he's NOT green, "both here" skips the dance — a warmer, quieter bubble
+// when he's NOT green, "both here" skips the dance - a warmer, quieter bubble
 const BOTH_HERE_SAD_LINES = [
   'you’re both here… that helps.', 'even low, you two lift me.', 'my two people. i needed this.',
-  'together — maybe i’ll be okay.', 'you both came. that means a lot.', 'a little brighter with you both here.',
+  'together - maybe i’ll be okay.', 'you both came. that means a lot.', 'a little brighter with you both here.',
   'it’s easier with the two of you.', 'you’re here together. i feel it.',
 ];
-// gift delivery lines — Bixi speaks when a gift arrives. {sender} = the partner
+// gift delivery lines - Bixi speaks when a gift arrives. {sender} = the partner
 // who sent it, {me} = the recipient. Alternated via the shuffle-bag.
 const HUG_GIFT_LINES = [
   '{sender} pulled {me} into the biggest hug 💛',
   '{sender} is squeezing {me} tight!',
   '{sender} wrapped {me} up in a warm hug 🤍',
   '{sender} sent {me} a hug through me 💚',
-  '{sender} misses {me} — here’s a hug!',
+  '{sender} misses {me} - here’s a hug!',
 ];
 const FLOWER_GIFT_LINES = [
   '{sender} sent you a flower 🌸',
   '{sender} picked this flower just for you 🌷',
   '{sender} wanted you to have this 🌹',
   'a flower from {sender}, delivered by me 🌸',
-  '{sender} is thinking of you — here 🌷',
+  '{sender} is thinking of you - here 🌷',
 ];
 // shown once when a keeper returns after a real absence (>24h). longing + needs
-// them — the in-app half of the "missed you" nudge. no blame, just pull.
+// them - the in-app half of the "missed you" nudge. no blame, just pull.
 const WELCOME_BACK_LINES = [
   'took you so long? 🥺 i was starting to think you forgot me…',
-  'you’re back! i missed you so much — don’t disappear like that again? 💛',
+  'you’re back! i missed you so much - don’t disappear like that again? 💛',
   'there you are 🥺 it got so quiet… i really needed you here.',
   'i kept looking at the door for you 💛 i missed you. stay a while?',
   'i was scared you weren’t coming back… i need you here, you know? 🌱',
@@ -183,7 +183,7 @@ function NoteIcon({ color = CREAM }: { color?: string }) {
     </Svg>
   );
 }
-/** slowly-pulsing "live" dot — a solid dot with a breathing halo. */
+/** slowly-pulsing "live" dot - a solid dot with a breathing halo. */
 function PulseDot({ color = LEAF, size = 7 }: { color?: string; size?: number }) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -207,7 +207,7 @@ function PulseDot({ color = LEAF, size = 7 }: { color?: string; size?: number })
 }
 const HEART_PATH =
   'M12 20.3l-1.45-1.32C5.4 14.24 2 11.16 2 7.5 2 4.42 4.42 2 7.5 2c1.74 0 3.41.81 4.5 2.09C13.09 2.81 14.76 2 16.5 2 19.58 2 22 4.42 22 7.5c0 3.66-3.4 6.74-8.55 11.49L12 20.3z';
-/** the streak heart — outline always visible; each half fills (coral) when that
+/** the streak heart - outline always visible; each half fills (coral) when that
  * keeper has acted this cycle. Full = both acted → the streak ticks. */
 function Heart({ size = 18, left, right, idKey }: { size?: number; left: boolean; right: boolean; idKey: string }) {
   const cid = `heartclip-${idKey}`;
@@ -226,7 +226,7 @@ function Heart({ size = 18, left, right, idKey }: { size?: number; left: boolean
 }
 
 
-/** streak pill — a heart + the streak number. Tap for the explainer; the heart
+/** streak pill - a heart + the streak number. Tap for the explainer; the heart
  * pulses when ~5h from breaking. Each half fills per parent's action this cycle. */
 function StreakBadge({
   streak, atRisk, leftFill, rightFill, onPress,
@@ -275,7 +275,7 @@ function MoodRing({ pct, color, size = 36, anim }: { pct: number; color: string;
   );
 }
 
-/** slick "misses {who}" line under the mood card — plain text, full name. */
+/** slick "misses {who}" line under the mood card - plain text, full name. */
 function MissBanner({ bixiName, who }: { bixiName: string; who: string }) {
   return (
     <View style={styles.missBanner}>
@@ -288,9 +288,9 @@ function MissBanner({ bixiName, who }: { bixiName: string; who: string }) {
 }
 
 /** homepage hint that drops in when the other keeper left an unread note. */
-/** slick invite affordance — accent "+" button with a soft breathing halo. */
+/** slick invite affordance - accent "+" button with a soft breathing halo. */
 function InvitePlus({ onPress }: { onPress: () => void }) {
-  // small + slick — a quiet accent chip, no loud pulsing halo
+  // small + slick - a quiet accent chip, no loud pulsing halo
   return (
     <Pressable onPress={onPress} hitSlop={12} style={styles.inviteBtn}>
       <Svg width={13} height={13} viewBox="0 0 24 24">
@@ -342,7 +342,7 @@ function renderActionIcon(a: ActionDef, size = 24) {
 }
 
 // compute a waiting-gift overlay from the CURRENT store (already hydrated during
-// the splash) so a pending gift plays on the very first frame — the recipient
+// the splash) so a pending gift plays on the very first frame - the recipient
 // never sees idle Bixi first.
 function initialGift(): { kind: GiftKind; line: string } | null {
   if (!IS_ONLINE) return null;
@@ -383,12 +383,12 @@ export default function Home() {
   const [reaction, setReaction] = useState<{ key: string; at: number } | null>(null);
   const [dialog, setDialog] = useState<{ text: string; at: number } | null>(null);
   const showDialog = (text: string) => setDialog({ text, at: Date.now() });
-  const [giftOverlay, setGiftOverlay] = useState<{ kind: GiftKind; line: string } | null>(initialGift); // full-screen gift delivery cinematic — set on first render if one is waiting
+  const [giftOverlay, setGiftOverlay] = useState<{ kind: GiftKind; line: string } | null>(initialGift); // full-screen gift delivery cinematic - set on first render if one is waiting
   // reaction relay: my ritual / care / arrival also play on my partner's phone
   const reactSend = useRef<((key: string) => void) | null>(null);
   const lastArrivalAt = useRef(0);
 
-  // the "both keepers here" celebration — fire once per ~10s across every trigger
+  // the "both keepers here" celebration - fire once per ~10s across every trigger
   // (my presence, the bloom moment, and my partner's broadcast can all land at once).
   const fireArrival = () => {
     const t = Date.now();
@@ -457,7 +457,7 @@ export default function Home() {
   const partnerDrifted = drifted.some((k) => !k.isSelf); // the OTHER keeper is away
   // ── streak heart ──────────────────────────────────────────────────────────
   // Each keeper must act SINCE the last tick to fill their HALF of the heart; the
-  // streak only ticks up when the heart is FULL (both halves) — the server
+  // streak only ticks up when the heart is FULL (both halves) - the server
   // enforces the same. The heart stays FULL while the streak is safe, empties to
   // transparent ~5h before it would break, then gains a half per parent action.
   const cycleStart = s.lastStreakDayAt ?? 0;
@@ -562,7 +562,7 @@ export default function Home() {
     const kind = (s.pendingGifts[0] as GiftKind) ?? 'hug'; // play the first that arrived
     void markGiftsDelivered(s.pairId).catch(() => {});
     useBixi.setState({ pendingGifts: [] });
-    // Bixi speaks the line during the cinematic — {sender} = partner, {me} = recipient
+    // Bixi speaks the line during the cinematic - {sender} = partner, {me} = recipient
     const bag = kind === 'flower' ? 'gift:flower' : 'gift:hug';
     const src = kind === 'flower' ? FLOWER_GIFT_LINES : HUG_GIFT_LINES;
     const line = nextLine(bag, src).replace(/\{sender\}/g, partnerLabel).replace(/\{me\}/g, myName);
@@ -570,7 +570,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.pairId, s.pendingGifts]);
 
-  // "took you so long?" — greet a keeper returning after a real absence (>24h since
+  // "took you so long?" - greet a keeper returning after a real absence (>24h since
   // their last care), once per absence. In-app half of the "missed you" nudge; reuses
   // the proven dialog path. Skips if a gift is waiting (that moment wins) or dormant.
   const welcomeChecked = useRef(false);
@@ -612,7 +612,7 @@ export default function Home() {
       const bx = s.bixiName || 'Bixi';
       setHomeSent(kind === 'flower'
         ? `${bx} is off to give ${partnerLabel} a flower 🌸`
-        : `${myName} & ${partnerLabel}’s hug is on its way — ${partnerLabel} will feel it when they open the app 💛`);
+        : `${myName} & ${partnerLabel}’s hug is on its way - ${partnerLabel} will feel it when they open the app 💛`);
     } catch (e: any) {
       const msg = String(e?.message ?? e);
       if (msg.includes('insufficient_coins')) Alert.alert('Out of coins', 'You need 5 coins. Get more in the Wardrobe.');
@@ -638,7 +638,7 @@ export default function Home() {
     tapHaptic();
     track('care_action', { kind });
     useBixi.getState().noteAction(kind);
-    setReaction({ key: kind, at: Date.now() }); // BixiHero plays the (mood-appropriate) clip — LOCAL only
+    setReaction({ key: kind, at: Date.now() }); // BixiHero plays the (mood-appropriate) clip - LOCAL only
     if (partnerDrifted) {
       // a keeper is away → every action, he mentions missing them
       showDialog(nextLine('miss', MISS_LINES).replace(/\{who\}/g, partnerLabel));
@@ -650,7 +650,7 @@ export default function Home() {
     void Promise.resolve(actCare(kind)).then(() => {
       setNow(Date.now());
       // after an action, softly invite them to turn on notifications. Re-askable
-      // for decliners (capped + 48h spacing + OS-gated — see maybeAskNotifications),
+      // for decliners (capped + 48h spacing + OS-gated - see maybeAskNotifications),
       // so the ~38% who never enabled push get another gentle chance.
       setTimeout(() => { void maybeAskNotifications(); }, 1400); // let the reaction clip play first
     }).catch(() => {});
@@ -659,7 +659,7 @@ export default function Home() {
   // soft-ask for notifications at an emotional peak (just after a care action).
   // Self-gating so it's safe to call every time: caps at 3 asks total, spaces them
   // 48h apart, and never nags once the user has hard-denied at the OS level
-  // (canAskAgain === false) — a re-ask could never surface the native prompt anyway.
+  // (canAskAgain === false) - a re-ask could never surface the native prompt anyway.
   const maybeAskNotifications = async () => {
     const st = useBixi.getState();
     if (st.notifAskCount >= 3) return;
@@ -682,7 +682,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partnerHere]);
 
-  // pulse the mood ring whenever mood rises — fires for BOTH parents, since a
+  // pulse the mood ring whenever mood rises - fires for BOTH parents, since a
   // remote action arrives via realtime and bumps s.mood here too.
   const prevMood = useRef(s.mood);
   useEffect(() => {
@@ -730,7 +730,7 @@ export default function Home() {
     tapHaptic();
     resetJoin();
     setInviteCode(useBixi.getState().inviteCode ?? ''); // show it instantly if we already have it
-    setInviteOpen(true);       // open the panel NOW — no waiting on the network
+    setInviteOpen(true);       // open the panel NOW - no waiting on the network
     void ensureInviteCode();   // create/refresh the code in the background
   };
 
@@ -747,10 +747,10 @@ export default function Home() {
 
   const joinErrText = (e: unknown): string => {
     const m = (e as { message?: string })?.message ?? '';
-    if (m.includes('cannot_join_own_bixi')) return 'That’s your own code — share it with your person instead.';
+    if (m.includes('cannot_join_own_bixi')) return 'That’s your own code - share it with your person instead.';
     if (m.includes('leave_partner_first')) return 'You’re already co-parenting a Bixi. Leave that one first (You → Leave co-parent).';
     if (m.includes('invite_used')) return 'That code has already been used.';
-    if (m.includes('invite_expired')) return 'That code has expired — ask for a fresh one.';
+    if (m.includes('invite_expired')) return 'That code has expired - ask for a fresh one.';
     if (m.includes('invalid_invite')) return 'We couldn’t find that code. Double-check it.';
     if (m.includes('pair_full')) return 'That Bixi already has two keepers.';
     if (m.includes('authenticated')) return 'Please sign in again to join.';
@@ -793,7 +793,7 @@ export default function Home() {
     <View style={styles.root}>
       <StatusBar style="light" />
       <BixiHero stage={s.growthStage} mood={moodState} reaction={reaction} style={s.bixiStyle} />
-      {/* gift cinematic plays in the Bixi layer — the home UI (header/footer)
+      {/* gift cinematic plays in the Bixi layer - the home UI (header/footer)
           renders after this, so it stays visible on top while the gift plays */}
       {giftOverlay && <GiftDelivery kind={giftOverlay.kind} line={giftOverlay.line} style={s.bixiStyle} onDone={() => finishGift(giftOverlay.kind)} />}
 
@@ -828,12 +828,12 @@ export default function Home() {
         </Pressable>
       </Modal>
 
-      {/* turn on notifications — custom modal */}
+      {/* turn on notifications - custom modal */}
       <Modal visible={notifPrompt} transparent animationType="fade" onRequestClose={() => setNotifPrompt(false)}>
         <Pressable style={styles.giftBackdrop} onPress={() => setNotifPrompt(false)}>
           <Pressable style={styles.giftSheet} onPress={() => {}}>
             <Text style={styles.giftSheetTitle}>Never let {s.bixiName} down 🌱</Text>
-            <Text style={styles.giftSheetBody}>We’ll only nudge you when {s.bixiName} needs care or starts to miss you — nothing else, ever.</Text>
+            <Text style={styles.giftSheetBody}>We’ll only nudge you when {s.bixiName} needs care or starts to miss you - nothing else, ever.</Text>
             <View style={styles.giftSheetRow}>
               <Pressable style={[styles.giftBtn, styles.giftBtnGhost]} onPress={() => setNotifPrompt(false)}>
                 <Text style={styles.giftBtnGhostText}>Not now</Text>
@@ -859,7 +859,7 @@ export default function Home() {
             </View>
           </Pressable>
 
-          {/* VIP tulip — tucked under the name, above the mood box, gently swaying */}
+          {/* VIP tulip - tucked under the name, above the mood box, gently swaying */}
           {vipUser && (
             <Animated.Image
               source={require('../../../assets/images/tulip.png')}
@@ -871,7 +871,7 @@ export default function Home() {
             />
           )}
 
-          {/* mood status — ring gauge (%), "{name}'s mood" + state, and a ? for help */}
+          {/* mood status - ring gauge (%), "{name}'s mood" + state, and a ? for help */}
           <View style={styles.moodCard}>
             <MoodRing pct={moodPct} color={pill.color} anim={moodPulse} />
             <View style={styles.moodCardText}>
@@ -933,7 +933,7 @@ export default function Home() {
         </View>
       )}
 
-      {/* action rails — split across both sides; tapping any opens ONE centered panel */}
+      {/* action rails - split across both sides; tapping any opens ONE centered panel */}
       <View style={[styles.rail, styles.railLeft]} pointerEvents="box-none">
         {ACTIONS.filter((a) => a.side === 'left').map((a) => (
           <ActionButton
@@ -955,7 +955,7 @@ export default function Home() {
 
       <DialogBubble dialog={dialog} onDone={() => setDialog(null)} />
 
-      {/* bottom overlay — mood · tagline · one contextual action · stage footer */}
+      {/* bottom overlay - mood · tagline · one contextual action · stage footer */}
       <View style={[styles.bottom, { bottom: insets.bottom + 90 }]} pointerEvents="box-none">
         {tagline ? <Text style={styles.moodTagline}>{tagline}</Text> : null}
 
@@ -998,7 +998,7 @@ export default function Home() {
               {joinView === 'share' ? (
                 <>
                   <Text style={styles.inviteTitle}>Invite your person</Text>
-                  <Text style={styles.inviteSub}>Send the link — one tap and they join. The code works too.</Text>
+                  <Text style={styles.inviteSub}>Send the link - one tap and they join. The code works too.</Text>
                   <View style={styles.codeBox}>
                     {inviteCode ? (
                       <Text style={styles.codeBig}>{inviteCode}</Text>
@@ -1067,8 +1067,8 @@ export default function Home() {
                   <View style={styles.warnBox}>
                     <Text style={styles.warnTitle}>⚠  This can’t be undone</Text>
                     <Text style={styles.warnTxt}>
-                      Joining means leaving {s.bixiName}. Everything you’ve grown — Day {String(day).padStart(3, '0')}
-                      {s.streak > 0 ? ` and your ${s.streak}-day streak` : ''} — will be lost for good.
+                      Joining means leaving {s.bixiName}. Everything you’ve grown - Day {String(day).padStart(3, '0')}
+                      {s.streak > 0 ? ` and your ${s.streak}-day streak` : ''} - will be lost for good.
                     </Text>
                   </View>
                   {joinErr ? <Text style={styles.joinErr}>{joinErr}</Text> : null}
@@ -1080,7 +1080,7 @@ export default function Home() {
                     {joinBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.shareTxt}>Leave & join {joinPreview?.inviter_name ?? 'them'}</Text>}
                   </Pressable>
                   <Pressable onPress={() => { setJoinView('enter'); setJoinErr(null); }} style={styles.joinBack} hitSlop={8}>
-                    <Text style={styles.joinBackTxt}>Cancel — keep {s.bixiName}</Text>
+                    <Text style={styles.joinBackTxt}>Cancel - keep {s.bixiName}</Text>
                   </Pressable>
                 </>
               )}
@@ -1102,24 +1102,24 @@ export default function Home() {
                 <Heart size={26} left={heartLeft} right={heartRight} idKey="panel" />
                 <Text style={styles.streakStatusTxt}>
                   {secured
-                    ? 'streak secured — you’re both safe ❤️'
+                    ? 'streak secured - you’re both safe ❤️'
                     : selfContrib && partnerContrib
-                    ? 'you’re both in — the streak just grew ❤️'
+                    ? 'you’re both in - the streak just grew ❤️'
                     : selfContrib
                     ? `waiting on ${partnerLabel} to fill their half`
                     : partnerContrib
-                    ? `${partnerLabel} is in — your half’s next`
+                    ? `${partnerLabel} is in - your half’s next`
                     : 'act now, you both need to before it breaks'}
                 </Text>
               </View>
             )}
 
-            <StreakRule icon="❤️" title="Fill the heart together" body="Each of you fills half the heart with any action — feed, water, pet, read. The streak grows the moment it's full." />
+            <StreakRule icon="❤️" title="Fill the heart together" body="Each of you fills half the heart with any action - feed, water, pet, read. The streak grows the moment it's full." />
             {paired ? (
               <StreakRule
                 icon="🤝"
                 title="Both of you count"
-                body={`It only ticks up once you and ${partnerLabel} have EACH done something. One of you can’t carry it — it stays at 0 until you both check in.`}
+                body={`It only ticks up once you and ${partnerLabel} have EACH done something. One of you can’t carry it - it stays at 0 until you both check in.`}
               />
             ) : null}
             <StreakRule icon="⏳" title="Don’t disappear" body="Go 30 hours with no action and the streak resets to 0." />
@@ -1144,7 +1144,7 @@ export default function Home() {
         onOpenNotes={openNotes}
       />
 
-      {/* gift delivery cinematic — rendered LAST so it covers the footer/actions
+      {/* gift delivery cinematic - rendered LAST so it covers the footer/actions
           (otherwise the "Day · stage" footer sits on top of tap-to-accept) */}
     </View>
   );
@@ -1181,7 +1181,7 @@ function ActionButton({
           {iconNode}
         </View>
         {/* cooldown countdown, pinned to the button's INNER edge (toward center)
-            so it's clearly readable — left rail → right of the ring, right rail
+            so it's clearly readable - left rail → right of the ring, right rail
             → left of the ring. Only while on cooldown. */}
         {locked && (
           <View style={[styles.cooldownChip, side === 'right' ? { right: RING - 8 } : { left: RING - 8 }]} pointerEvents="none">
@@ -1205,7 +1205,7 @@ function ActionButton({
   );
 }
 
-/** the one shared action panel — always opens centered, springing out from the
+/** the one shared action panel - always opens centered, springing out from the
  * side of the chosen action button. */
 function ActionPanel({
   action, visible, value, lock, onAct, onClose, onClosed,
@@ -1270,7 +1270,7 @@ function ActionPanel({
   );
 }
 
-/** speech bubble above Bixi — pops in, holds ~3s, fades. */
+/** speech bubble above Bixi - pops in, holds ~3s, fades. */
 function DialogBubble({ dialog, onDone }: { dialog: { text: string; at: number } | null; onDone: () => void }) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {

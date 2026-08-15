@@ -22,7 +22,7 @@ export default function Gate() {
       </View>
 
       <View style={styles.choices}>
-        {/* primary — pairing is the hero path */}
+        {/* primary - pairing is the hero path */}
         <Pressable
           style={({ pressed }) => [styles.primaryCard, pressed && styles.pressed]}
           onPress={() => router.push('/onboarding/kind')}
@@ -34,7 +34,7 @@ export default function Gate() {
           </Txt>
         </Pressable>
 
-        {/* secondary — solo stays a real, warm choice */}
+        {/* secondary - solo stays a real, warm choice */}
         <Pressable
           style={({ pressed }) => [styles.secondaryCard, pressed && { backgroundColor: colors.tint }]}
           onPress={() => router.push({ pathname: '/onboarding/name', params: { mode: 'solo' } })}
@@ -42,7 +42,7 @@ export default function Gate() {
           <Txt style={{ fontSize: 26 }}>🌱</Txt>
           <View style={{ flex: 1 }}>
             <Txt style={styles.secondaryTitle}>On my own</Txt>
-            <Txt variant="body">Start now — invite your person anytime.</Txt>
+            <Txt variant="body">Start now - invite your person anytime.</Txt>
           </View>
         </Pressable>
       </View>

@@ -1,5 +1,5 @@
 /**
- * Top-level error boundary — a render/lifecycle crash anywhere in the tree shows
+ * Top-level error boundary - a render/lifecycle crash anywhere in the tree shows
  * this friendly fallback (with a "Try again") instead of a white screen, and
  * reports the error to PostHog. Error boundaries must be class components.
  */
@@ -52,7 +52,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
       <View style={styles.root}>
         <Text style={styles.emoji}>🌱</Text>
         <Text style={styles.title}>Something went sideways</Text>
-        <Text style={styles.body}>Bixi's okay — the app just hit a snag. Give it another try.</Text>
+        <Text style={styles.body}>Bixi's okay - the app just hit a snag. Give it another try.</Text>
         <Pressable style={({ pressed }) => [styles.btn, pressed && { opacity: 0.9 }]} onPress={this.reset}>
           <Text style={styles.btnTxt}>Try again</Text>
         </Pressable>

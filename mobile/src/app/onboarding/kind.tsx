@@ -29,7 +29,7 @@ export default function Kind() {
         <Eyebrow color={colors.clayPress}>Who's your person?</Eyebrow>
         <Txt style={styles.title}>How do you two know each other?</Txt>
         <Txt variant="body" style={{ marginTop: 4 }}>
-          Just sets the tone — you can change it later.
+          Just sets the tone - you can change it later.
         </Txt>
       </View>
 

@@ -1,5 +1,5 @@
 /**
- * Auth session (online mode). Plain email + password — no email confirmation code.
+ * Auth session (online mode). Plain email + password - no email confirmation code.
  * Apple/Google sign-in via the OAuth browser flow once those providers are enabled
  * in Supabase. Offline mode → no auth.
  */
@@ -81,7 +81,7 @@ export const useAuth = create<AuthState>((set) => ({
       .catch(() => {});
 
     // Safety net so the splash never hangs (longer when we KNOW a session exists).
-    // Resolves to the stored user — never a false null — when a session is stored.
+    // Resolves to the stored user - never a false null - when a session is stored.
     setTimeout(() => { if (!settled) settle(hasStored ? storedUid : null); }, hasStored ? 12000 : 4000);
   },
 
@@ -139,14 +139,14 @@ export const useAuth = create<AuthState>((set) => ({
         token: cred.identityToken,
       });
       if (error) return error.message;
-      // Apple only returns the name on the FIRST authorization — persist it now.
+      // Apple only returns the name on the FIRST authorization - persist it now.
       const name = `${cred.fullName?.givenName ?? ''} ${cred.fullName?.familyName ?? ''}`.trim();
       if (name) {
         try { await supabase.rpc('set_display_name', { p_name: name }); } catch {}
       }
       // Hand the one-time auth code to the server so it can store a refresh token
       // and revoke it if the user later deletes their account (Guideline 5.1.1(v)).
-      // Best-effort — never block sign-in on it.
+      // Best-effort - never block sign-in on it.
       if (cred.authorizationCode) {
         try { await supabase.functions.invoke('apple-link', { body: { code: cred.authorizationCode } }); } catch {}
       }

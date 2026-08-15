@@ -45,7 +45,7 @@ const MODULES: number[] = [
   require('../../assets/bixi/up_shower.mp4'),
   require('../../assets/bixi/up_stretch.mp4'),
   require('../../assets/bixi/up_sun.mp4'),
-  // little ("Little Bixi") skin — day-2 growth
+  // little ("Little Bixi") skin - day-2 growth
   require('../../assets/bixi/lil_idle.mp4'),
   require('../../assets/bixi/lil_feed.mp4'),
   require('../../assets/bixi/lil_water.mp4'),
@@ -114,6 +114,6 @@ export async function preloadAssets(): Promise<void> {
   try {
     await Asset.loadAsync(MODULES);
   } catch {
-    // best-effort — never block the app on a preload hiccup
+    // best-effort - never block the app on a preload hiccup
   }
 }

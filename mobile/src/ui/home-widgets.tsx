@@ -15,7 +15,7 @@ export function SpeechBubble({ line }: { line: string | null }) {
   );
 }
 
-/** The hero "Today's interaction" card — the streak-keeper (Area 3/12). */
+/** The hero "Today's interaction" card - the streak-keeper (Area 3/12). */
 export function DailyCard({
   daily,
   done,

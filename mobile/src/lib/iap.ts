@@ -1,5 +1,5 @@
 /**
- * In-app purchases (RevenueCat) — iOS consumable coin packs.
+ * In-app purchases (RevenueCat) - iOS consumable coin packs.
  *
  * Coins are credited SERVER-SIDE by the `rc-webhook` edge function (idempotent by
  * store transaction id). The client only kicks off the purchase and then re-reads
@@ -51,7 +51,7 @@ export async function iapLogout(): Promise<void> {
  * guard: if the launch-time iapLogin() silently failed (network blip / cold start),
  * RevenueCat would still be an anonymous id, the purchase webhook would fire with an
  * app_user_id that maps to no profile, and the buyer would be charged with no coins
- * delivered. So we (re)log-in and verify the identity actually stuck — if it doesn't,
+ * delivered. So we (re)log-in and verify the identity actually stuck - if it doesn't,
  * the caller must NOT charge.
  */
 export async function ensureIapIdentity(uid: string | null): Promise<boolean> {
@@ -90,7 +90,7 @@ export type BuyResult = 'ok' | 'cancelled' | 'error';
 
 /**
  * Run the StoreKit purchase. Coins arrive via the webhook shortly after 'ok'.
- * Aborts (without charging) if RevenueCat can't be confirmed as `uid` — otherwise a
+ * Aborts (without charging) if RevenueCat can't be confirmed as `uid` - otherwise a
  * purchase could be attributed to an anonymous id and the coins would be lost.
  */
 export async function buyCoins(product: PurchasesStoreProduct, uid: string | null): Promise<BuyResult> {

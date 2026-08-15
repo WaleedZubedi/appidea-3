@@ -31,9 +31,9 @@ export interface Keeper {
   lastDailyAt: number | null;
   /** epoch ms of this keeper's last interaction of ANY kind (resets dormant clock) */
   lastSeenAt: number | null;
-  /** this keeper's Bond (0–100) — their own relationship with Bixi (per-keeper) */
+  /** this keeper's Bond (0-100) - their own relationship with Bixi (per-keeper) */
   bond: number;
-  /** epoch ms of this keeper's last feed / water / pet — drives the 1h action cooldowns */
+  /** epoch ms of this keeper's last feed / water / pet - drives the 1h action cooldowns */
   lastFeedAt?: number | null;
   lastWaterAt?: number | null;
   lastPetAt?: number | null;
@@ -58,7 +58,7 @@ export interface InteractionDef {
   isCore: boolean;
 }
 
-/** A rotating Interaction of the Day (Area 3) — the streak-keeper. */
+/** A rotating Interaction of the Day (Area 3) - the streak-keeper. */
 export interface DailyInteractionDef {
   key: string;
   label: string;
@@ -93,7 +93,7 @@ export interface BixiState {
   // identity
   pairId: string | null; // server pair id (online mode); null offline
   bixiName: string; // nickname, default "Bixi"
-  bixiNameChangedAt: number | null; // last rename (epoch) — renameable once / 30 days
+  bixiNameChangedAt: number | null; // last rename (epoch) - renameable once / 30 days
   relationshipKind: RelationshipKind;
   createdAt: number | null; // hatch time
   bloomedAt: number | null; // co-parent join time
@@ -102,7 +102,7 @@ export interface BixiState {
   keepers: Keeper[];
 
   // meters
-  mood: number; // 0..100 — DERIVED wellbeing (the "Thriving" headline) = f(feed,water,bond)
+  mood: number; // 0..100 - DERIVED wellbeing (the "Thriving" headline) = f(feed,water,bond)
   moodUpdatedAt: number;
   feed: number; // 0..100 consumable vital
   water: number; // 0..100 consumable vital
@@ -134,7 +134,7 @@ export interface BixiState {
 
   // invite (co-parent)
   inviteCode: string | null;
-  /** opaque server token backing the code — used for the QR / join link */
+  /** opaque server token backing the code - used for the QR / join link */
   inviteToken: string | null;
   inviteCreatedAt: number | null;
 

@@ -75,7 +75,7 @@ export function MoodRing({
           {ceiling < 100 && (
             <Circle cx={cap.x} cy={cap.y} r={2.6} fill={colors.muted} opacity={0.7} />
           )}
-          {/* reward (secret) marker — subtle, PRD §25-H */}
+          {/* reward (secret) marker - subtle, PRD §25-H */}
           <Circle cx={secret.x} cy={secret.y} r={3.2} fill={colors.clay} opacity={mood >= secretAt ? 1 : 0.5} />
         </G>
       </Svg>

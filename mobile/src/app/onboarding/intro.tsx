@@ -14,8 +14,8 @@ const CREAM = '#f5efe3';
 const ACCENT = '#f0895f';
 
 const SLIDES = [
-  { img: require('../../../assets/images/onboard1.jpg'), title: 'Meet Bixi', body: 'A tiny creature who lives in your pocket — and quietly needs you.' },
-  { img: require('../../../assets/images/onboard2.jpg'), title: 'One pet,\ntwo of you', body: 'Bixi blooms when you both show up — and won’t make it without you both.' },
+  { img: require('../../../assets/images/onboard1.jpg'), title: 'Meet Bixi', body: 'A tiny creature who lives in your pocket - and quietly needs you.' },
+  { img: require('../../../assets/images/onboard2.jpg'), title: 'One pet,\ntwo of you', body: 'Bixi blooms when you both show up - and won’t make it without you both.' },
   { img: require('../../../assets/images/onboard3.jpg'), title: 'Cared for,\nalways', body: 'Even on the quiet days, he’s tucked in and waiting for you.' },
 ];
 

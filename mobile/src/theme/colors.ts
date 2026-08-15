@@ -1,5 +1,5 @@
 /**
- * Bixi palette — carried verbatim from the landing page + app prototype so the
+ * Bixi palette - carried verbatim from the landing page + app prototype so the
  * brand feels continuous web → store → app. See docs/PRD.md §4.1.
  */
 export const colors = {

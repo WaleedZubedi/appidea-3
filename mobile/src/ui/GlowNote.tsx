@@ -1,5 +1,5 @@
 /**
- * GlowNote — a small glowing sticky note on Home. It shows the note your partner
+ * GlowNote - a small glowing sticky note on Home. It shows the note your partner
  * left for you (if any, within the last 6h) and taps open a tiny composer to
  * write one back. One note per keeper every 6 hours (server-enforced), capped to
  * a short length, and it disappears 6 hours after it was written.
@@ -74,7 +74,7 @@ export function GlowNote({
   const [sendErr, setSendErr] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [reported, setReported] = useState<Set<string>>(new Set());
-  // the "Sent" auto-close timer — tracked so reopening/unmounting cancels it
+  // the "Sent" auto-close timer - tracked so reopening/unmounting cancels it
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
 
@@ -94,7 +94,7 @@ export function GlowNote({
   }, []);
 
   // the partner's still-alive note (within the last 24h), unless it's been
-  // reported. You never see your OWN note on your home — only your partner's,
+  // reported. You never see your OWN note on your home - only your partner's,
   // in whatever colour they chose. You get a "sent" confirmation instead.
   const partnerNote = useMemo(
     () => notes.find((n) => n.author_id !== selfId && !reported.has(n.id) && now - new Date(n.created_at).getTime() < NOTE_TTL_MS) ?? null,
@@ -132,7 +132,7 @@ export function GlowNote({
   const locked = now < unlockAt;
   const remaining = Math.max(0, unlockAt - now);
 
-  // a soft, always-on breathing outline — brighter when a note is waiting
+  // a soft, always-on breathing outline - brighter when a note is waiting
   const glow = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(
@@ -181,7 +181,7 @@ export function GlowNote({
 
   return (
     <>
-      {/* a small tilted sticky note pinned on Home — soft glow invites a note */}
+      {/* a small tilted sticky note pinned on Home - soft glow invites a note */}
       <Pressable onPress={openIt} style={styles.noteWrap} hitSlop={8}>
         <Animated.View style={[styles.noteGlow, { opacity: glowOpacity, borderColor: glowColor, shadowColor: glowColor }]} pointerEvents="none" />
         <View style={[styles.sticky, partnerNote && { backgroundColor: paletteFor(partnerNote.color).paper }]}>
@@ -204,7 +204,7 @@ export function GlowNote({
             <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]} onPress={() => {}}>
               <View style={styles.grip} />
               <Text style={styles.title}>A note for {partnerName}</Text>
-              <Text style={styles.seenHint}>Only {partnerName} sees this — it shows up on their home 💛</Text>
+              <Text style={styles.seenHint}>Only {partnerName} sees this - it shows up on their home 💛</Text>
 
               {partnerNote && (
                 <View style={[styles.readCard, { backgroundColor: paletteFor(partnerNote.color).paper }]}>

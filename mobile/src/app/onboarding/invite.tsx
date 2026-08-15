@@ -35,7 +35,7 @@ export default function Invite() {
       setError(
         /auth|not a member|no pair/i.test(msg)
           ? 'You need to be signed in to your Bixi to invite. Sign in and try again.'
-          : 'Couldn’t create an invite — check your connection and try again.'
+          : 'Couldn’t create an invite - check your connection and try again.'
       );
     } finally {
       setLoading(false);
@@ -96,7 +96,7 @@ export default function Invite() {
               <Txt variant="meta" center>scan to join</Txt>
             </View>
             <Txt variant="meta" center style={{ maxWidth: 300 }}>
-              This code is unique to {bixiName}. One person, once — they enter it to join,
+              This code is unique to {bixiName}. One person, once - they enter it to join,
               and only then does he bloom. Valid 7 days.
             </Txt>
           </>
@@ -112,13 +112,13 @@ export default function Invite() {
         )}
         {!IS_ONLINE && (
           <>
-            <SecondaryButton label="They joined — simulate bloom" onPress={simulateJoin} />
+            <SecondaryButton label="They joined - simulate bloom" onPress={simulateJoin} />
             <View style={{ height: 14 }} />
           </>
         )}
         {IS_ONLINE && <View style={{ height: 14 }} />}
         <LinkButton
-          label="I'll invite later — start on my own"
+          label="I'll invite later - start on my own"
           onPress={() => router.replace('/(tabs)')}
           color={colors.muted}
         />

@@ -1,6 +1,6 @@
 /**
  * Permanent interaction library (Area 3). Data-driven so new ones drop in as content.
- * `available:false` = the button shows but is "soon" — waiting on Saud's videos.
+ * `available:false` = the button shows but is "soon" - waiting on Saud's videos.
  * Core three (Feed/Pet/Water) render on Home; the rest live in the "More" drawer.
  */
 import type { InteractionDef } from '../types';
@@ -38,7 +38,7 @@ export const INTERACTIONS: InteractionDef[] = [
     label: 'Shower',
     emoji: '🚿',
     video: 'water',
-    line: 'Squeaky clean — I sparkle now ✨',
+    line: 'Squeaky clean - I sparkle now ✨',
     available: true,
     isCore: false,
   },
@@ -56,7 +56,7 @@ export const INTERACTIONS: InteractionDef[] = [
     label: 'Stretch',
     emoji: '🧘',
     video: 'tap',
-    line: 'Ahh — my leaves feel loose now.',
+    line: 'Ahh - my leaves feel loose now.',
     available: true,
     isCore: false,
   },
@@ -70,7 +70,7 @@ export const INTERACTIONS: InteractionDef[] = [
     isCore: false,
   },
   // --- library that grows as videos arrive (buttons present, marked "soon") ---
-  { key: 'tickle', label: 'Tickle', emoji: '🪶', line: 'Hehe— stop! …don\'t stop.', available: false, isCore: false },
+  { key: 'tickle', label: 'Tickle', emoji: '🪶', line: 'Hehe- stop! …don\'t stop.', available: false, isCore: false },
   { key: 'tease', label: 'Tease', emoji: '😜', line: 'Rude. I love it.', available: false, isCore: false },
   { key: 'pinch', label: 'Pinch', emoji: '🤏', line: 'Ow! (worth it)', available: false, isCore: false },
   { key: 'sing', label: 'Sing', emoji: '🎵', line: 'Sing it again, slower.', available: false, isCore: false },

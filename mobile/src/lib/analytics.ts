@@ -1,5 +1,5 @@
 /**
- * PostHog analytics — a thin, crash-proof wrapper. Everything is a no-op when no
+ * PostHog analytics - a thin, crash-proof wrapper. Everything is a no-op when no
  * key is configured (ANALYTICS_ON=false), so calling track()/identify() anywhere
  * is always safe. The singleton lets us fire events from non-React code (game
  * actions, sync) as well as components.
@@ -22,7 +22,7 @@ export function identifyUser(id: string, props?: Record<string, any>): void {
   try { posthog?.identify(id, props); } catch {}
 }
 
-/** a screen view — drives the "how people move through the app" funnels. */
+/** a screen view - drives the "how people move through the app" funnels. */
 export function trackScreen(name: string): void {
   try { posthog?.screen(name); } catch {}
 }

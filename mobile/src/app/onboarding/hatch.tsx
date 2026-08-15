@@ -40,7 +40,7 @@ export default function Hatch() {
     tapHaptic();
     if (n < TAPS_TO_HATCH) return; // still cracking
 
-    // reached the hatch — create the Bixi in the BACKGROUND while they admire it,
+    // reached the hatch - create the Bixi in the BACKGROUND while they admire it,
     // so tapping the button feels instant (no "waking him" wait)
     successHaptic();
     setErr(null);
@@ -69,7 +69,7 @@ export default function Hatch() {
       setErr(
         msg.includes('already_has_bixi')
           ? 'This account already has a Bixi. Sign in on your other device, or reset from You → Delete account.'
-          : 'Something went wrong — check your connection and give him another tap.'
+          : 'Something went wrong - check your connection and give him another tap.'
       );
     }
   };
@@ -80,7 +80,7 @@ export default function Hatch() {
     <View style={styles.root}>
       <StatusBar style="light" />
       {/* all frames mounted + preloaded so the hatched frame is already decoded
-          when we reach it — no black screen, no last-second pop */}
+          when we reach it - no black screen, no last-second pop */}
       {FRAMES.map((src, i) => (
         <Image
           key={i}
@@ -92,7 +92,7 @@ export default function Hatch() {
           transition={180}
         />
       ))}
-      {/* tap the egg to crack it — disabled once hatched so the button takes over */}
+      {/* tap the egg to crack it - disabled once hatched so the button takes over */}
       <Pressable style={StyleSheet.absoluteFill} onPress={onTap} disabled={hatched} />
 
       <SafeAreaView edges={['top', 'bottom']} style={styles.overlay} pointerEvents="box-none">

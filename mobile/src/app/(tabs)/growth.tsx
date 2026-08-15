@@ -15,15 +15,15 @@ const CARD = 'rgba(245,239,227,0.05)';
 const ACCENT = '#f0895f';
 const RAIL_OFF = 'rgba(245,239,227,0.14)';
 
-// the comfort ladder — each streak opens up a new moment with him. The first
+// the comfort ladder - each streak opens up a new moment with him. The first
 // moment is his shy little dance at a 30-day streak; everything grows from there.
 // {name} → the pet's name. `img` is the milestone art; the Day-365 keepsake is TBD.
 type Milestone = { streak: number; title: string; desc: string; tint: string; img?: number; pairedOnly?: boolean };
 const MILESTONES: Milestone[] = [
   { streak: 2, title: 'A little bigger', tint: '#7fc0a0', img: require('../../../assets/images/look_little.png'),
-    desc: '{name} grows out of his baby self into Little {name} — a fresh look you can wear in the Wardrobe.' },
+    desc: '{name} grows out of his baby self into Little {name} - a fresh look you can wear in the Wardrobe.' },
   { streak: 15, title: 'A flower crown', tint: '#e8a3c4', img: require('../../../assets/images/look_glowup.png'),
-    desc: '{name} blossoms — he earns a flower crown and a whole new look you can wear in the Wardrobe.' },
+    desc: '{name} blossoms - he earns a flower crown and a whole new look you can wear in the Wardrobe.' },
   { streak: 30, title: 'A shy little dance', tint: '#e090b5', img: require('../../../assets/growth/dance.jpg'),
     desc: '{name} shows you a secret dance move he is far too shy to do for anyone else.' },
   { streak: 60, title: 'A song of his own', tint: '#63a9d6', img: require('../../../assets/growth/song.jpg'),
@@ -110,7 +110,7 @@ function TimelineItem({
   const needsPartner = !!m.pairedOnly && !paired;
   return (
     <View style={styles.row}>
-      {/* left rail — connecting line + node */}
+      {/* left rail - connecting line + node */}
       <View style={styles.rail}>
         <View style={[styles.railSeg, { height: 26, opacity: isFirst ? 0 : 1 }, topOn && styles.railOn]} />
         <View style={[styles.node, m.reached ? { backgroundColor: m.tint, borderColor: m.tint } : styles.nodeOff]} />

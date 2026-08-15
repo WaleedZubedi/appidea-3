@@ -58,7 +58,7 @@ export default function RootLayout() {
     initAuth();
   }, [initAuth]);
 
-  // Any signed-in user has, by definition, been past onboarding — mark the
+  // Any signed-in user has, by definition, been past onboarding - mark the
   // intro as seen so a later sign-out (or an upgrade from a build that predates
   // the seenIntro flag) never replays the walkthrough.
   useEffect(() => {
@@ -150,7 +150,7 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: '#140e08' }, // dark — matches loader/home so no white flash on transition
+          contentStyle: { backgroundColor: '#140e08' }, // dark - matches loader/home so no white flash on transition
           animation: 'fade',
         }}
       >

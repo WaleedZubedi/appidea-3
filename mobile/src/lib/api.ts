@@ -1,5 +1,5 @@
 /**
- * Bixi server API — wraps the SECURITY-scoped RPCs + queries (supabase/migrations).
+ * Bixi server API - wraps the SECURITY-scoped RPCs + queries (supabase/migrations).
  * Only used in ONLINE mode. Returns plain data; the store maps it into UI state.
  */
 import type { RealtimeChannel } from '@supabase/supabase-js';
@@ -64,7 +64,7 @@ export interface PairBundle {
 export async function getMyPairId(): Promise<string | null> {
   const sb = requireSupabase();
   const { data: auth, error: authErr } = await sb.auth.getUser();
-  if (authErr) throw authErr; // transient (network/token) — caller must NOT treat as "no pair"
+  if (authErr) throw authErr; // transient (network/token) - caller must NOT treat as "no pair"
   const uid = auth.user?.id;
   if (!uid) return null; // authoritatively signed out
   const { data, error } = await sb
@@ -72,7 +72,7 @@ export async function getMyPairId(): Promise<string | null> {
     .select('pair_id')
     .eq('profile_id', uid)
     .maybeSingle();
-  if (error) throw error; // transient DB error — not the same as "no pair"
+  if (error) throw error; // transient DB error - not the same as "no pair"
   return data?.pair_id ?? null; // authoritatively: this user has no pair
 }
 
@@ -149,7 +149,7 @@ export async function recomputePair(pairId: string): Promise<void> {
   await sb.rpc('recompute_pair', { p_pair: pairId });
 }
 
-/** "both here now" live moment — server enforces once per 20h. */
+/** "both here now" live moment - server enforces once per 20h. */
 export async function bothHere(pairId: string): Promise<ServerBixiState> {
   const sb = requireSupabase();
   const { data, error } = await sb.rpc('both_here', { p_pair: pairId });
@@ -334,7 +334,7 @@ export async function deleteNote(id: string): Promise<void> {
 let _noteChannelSeq = 0;
 export function subscribeToNotes(pairId: string, onChange: () => void): RealtimeChannel {
   const sb = requireSupabase();
-  // unique topic per subscriber — Home and the panel both watch notes, and two
+  // unique topic per subscriber - Home and the panel both watch notes, and two
   // channels with the same name collide ("cannot add postgres_changes callback
   // after subscribe()").
   return sb
@@ -356,7 +356,7 @@ export function subscribeToPair(pairId: string, onChange: () => void): RealtimeC
 }
 
 /**
- * Ephemeral reaction relay — one parent triggers a ritual / care / "both here"
+ * Ephemeral reaction relay - one parent triggers a ritual / care / "both here"
  * clip and the OTHER parent's Bixi plays it too. Uses Realtime broadcast (no DB
  * write, no hydrate), so it's instant and can't loop back on the sender
  * (`self: false`). Payload is just a cue key; each phone maps it to its own
@@ -383,7 +383,7 @@ export function reactionChannel(
   };
 }
 
-/** presence channel for the "both here now" moment — reports how many keepers are live. */
+/** presence channel for the "both here now" moment - reports how many keepers are live. */
 export function presenceForPair(
   pairId: string,
   uid: string,

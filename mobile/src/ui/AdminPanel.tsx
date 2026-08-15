@@ -1,9 +1,9 @@
 /**
- * TEMPORARY dev tool — a full control panel for testing the Bixi simulation.
+ * TEMPORARY dev tool - a full control panel for testing the Bixi simulation.
  * Manipulate time (age the pet), set meters/streak/growth, toggle states, and
  * simulate pairing. Everything drives the REAL local store + engine (so vitals
  * decay, dormancy, and streak windows all behave), then re-runs simulateElapsed
- * via tick(). Offline demo only — when IS_ONLINE, the server hydrate can
+ * via tick(). Offline demo only - when IS_ONLINE, the server hydrate can
  * overwrite these edits. Remove before shipping (see AdminPanel mount in DevReset).
  */
 import { useRouter } from 'expo-router';
@@ -54,7 +54,7 @@ const BRICK = '#ff8a7a';
 
 const STAGES: GrowthStage[] = ['egg', 'sprout', 'bud', 'bloom', 'fullbloom'];
 
-/* ── dependency-free slider (core PanResponder — no native rebuild) ──
+/* ── dependency-free slider (core PanResponder - no native rebuild) ──
    onChange fires live while dragging (used offline to write the store live);
    onCommit fires once on release (used online to write the server just once,
    avoiding an RPC per drag tick). An internal drag value keeps it smooth in
@@ -251,7 +251,7 @@ export function AdminPanel({ visible, onClose }: { visible: boolean; onClose: ()
       });
       Alert.alert(
         res.ok ? 'Test push sent ✓' : 'Push failed',
-        res.ok ? 'Lock your phone — it should arrive within a few seconds.' : `Expo returned HTTP ${res.status}.`
+        res.ok ? 'Lock your phone - it should arrive within a few seconds.' : `Expo returned HTTP ${res.status}.`
       );
     } catch (e) {
       Alert.alert('Push failed', String((e as Error)?.message ?? e));
@@ -331,7 +331,7 @@ export function AdminPanel({ visible, onClose }: { visible: boolean; onClose: ()
           </View>
 
           <Text style={[styles.mode, { color: IS_ONLINE ? LEAF : FEEDC }]}>
-            {IS_ONLINE ? '🟢 Online — changes sync live to both parents' : '🟡 Offline — local device only'}
+            {IS_ONLINE ? '🟢 Online - changes sync live to both parents' : '🟡 Offline - local device only'}
           </Text>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
@@ -349,7 +349,7 @@ export function AdminPanel({ visible, onClose }: { visible: boolean; onClose: ()
               <View style={styles.chipWrap}>
                 <Chip label={`▶ Advance ${days}d ${hours}h`} tone="good" onPress={() => doAdvance(days * DAY + hours * HOUR)} />
               </View>
-              <Text style={styles.hint}>Ages the pet by shifting timestamps back, then re-runs decay/dormancy/streak{IS_ONLINE ? ' — on the server, for both parents' : ''}.</Text>
+              <Text style={styles.hint}>Ages the pet by shifting timestamps back, then re-runs decay/dormancy/streak{IS_ONLINE ? ' - on the server, for both parents' : ''}.</Text>
             </Section>
 
             {/* ── METERS ── */}
@@ -408,7 +408,7 @@ export function AdminPanel({ visible, onClose }: { visible: boolean; onClose: ()
 
             {/* ── PRESENCE ── */}
             <Section title="PRESENCE">
-              <Text style={styles.hint}>Force the two-people icon to show both keepers live (local visual — no server write).</Text>
+              <Text style={styles.hint}>Force the two-people icon to show both keepers live (local visual - no server write).</Text>
               <View style={styles.chipWrap}>
                 <Chip
                   label={bothHere ? '👥 Both here: ON' : '👥 Both here: OFF'}
@@ -434,13 +434,13 @@ export function AdminPanel({ visible, onClose }: { visible: boolean; onClose: ()
             )}
             {IS_ONLINE && (
               <Section title="PAIRING">
-                <Text style={styles.hint}>Mode: <Text style={styles.rowVal}>{paired ? `paired with ${partner?.name}` : 'solo'}</Text>. Online pairing is real — use invite codes, not the simulator.</Text>
+                <Text style={styles.hint}>Mode: <Text style={styles.rowVal}>{paired ? `paired with ${partner?.name}` : 'solo'}</Text>. Online pairing is real - use invite codes, not the simulator.</Text>
               </Section>
             )}
 
             {/* ── NOTIFICATIONS ── */}
             <Section title="NOTIFICATIONS">
-              <Text style={styles.hint}>Sends a real push to THIS device right now (skips the 20–24h cron window). Tap, then lock your phone to see it land.</Text>
+              <Text style={styles.hint}>Sends a real push to THIS device right now (skips the 20-24h cron window). Tap, then lock your phone to see it land.</Text>
               <View style={styles.chipWrap}>
                 <Chip label={pushBusy ? 'Sending…' : '🔔 Send test push now'} tone="good" onPress={sendTestPush} />
               </View>

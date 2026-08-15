@@ -60,7 +60,7 @@ export async function actLeave() {
   }));
 }
 
-/** "both here now" live moment (online only — the offline demo has its own toggle). */
+/** "both here now" live moment (online only - the offline demo has its own toggle). */
 export async function actBothHere() {
   if (IS_ONLINE) return sync.onlineBothHere();
 }

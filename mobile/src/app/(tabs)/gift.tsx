@@ -26,16 +26,16 @@ const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
 
 const SENT_LINES: Record<GiftKind, string[]> = {
   flower: [
-    '{bixi} is a little shy — but he’ll hand the flower to {partner} 🌸',
+    '{bixi} is a little shy - but he’ll hand the flower to {partner} 🌸',
     '{bixi} picked a flower just for {partner}',
     'a flower for {partner}, carried over by {bixi}',
     '{bixi} is tip-toeing over to give {partner} a flower',
   ],
   hug: [
-    '{me} & {partner}’s hug is waiting — it plays the moment {partner} opens the app 💛',
+    '{me} & {partner}’s hug is waiting - it plays the moment {partner} opens the app 💛',
     'a hug from {me}, waiting for {partner} to open the app',
     '{partner} has a hug from {me} waiting for them 💛',
-    '{me} sent {partner} a hug — it’ll wrap them up when they next open the app',
+    '{me} sent {partner} a hug - it’ll wrap them up when they next open the app',
   ],
 };
 
@@ -65,7 +65,7 @@ export default function Gift() {
 
   const openBuy = () => { setBuyNote(null); setBuyOpen(true); };
 
-  // coins are credited server-side by the RevenueCat webhook — poll the wallet a
+  // coins are credited server-side by the RevenueCat webhook - poll the wallet a
   // few times after a purchase for the balance to land.
   const refreshWallet = async (prev: number): Promise<boolean> => {
     if (!s.pairId) return false;
@@ -92,11 +92,11 @@ export default function Gift() {
     }
     const res = await buyCoins(pack.product, useAuth.getState().userId);
     if (res === 'cancelled') { setBuyingId(null); return; }
-    if (res === 'error') { setBuyingId(null); setBuyNote('Something went wrong — you were not charged.'); return; }
-    setBuyNote('Purchase complete — adding your coins…');
+    if (res === 'error') { setBuyingId(null); setBuyNote('Something went wrong - you were not charged.'); return; }
+    setBuyNote('Purchase complete - adding your coins…');
     const landed = await refreshWallet(base);
     setBuyingId(null);
-    setBuyNote(landed ? `${pack.coins} coins added! 🎉` : 'Purchase complete — your coins will appear in a moment.');
+    setBuyNote(landed ? `${pack.coins} coins added! 🎉` : 'Purchase complete - your coins will appear in a moment.');
   };
 
   const unlocked = (s.bestStreak ?? 0) >= UNLOCK_STREAK;
@@ -166,7 +166,7 @@ export default function Gift() {
           <View style={styles.coinPlus}><Text style={styles.coinPlusTxt}>+</Text></View>
         </Pressable>
       </View>
-      <Text style={styles.sub}>Surprise {partnerName} — {bixiName} hand-delivers it when they open the app. 💛</Text>
+      <Text style={styles.sub}>Surprise {partnerName} - {bixiName} hand-delivers it when they open the app. 💛</Text>
 
       <View style={styles.grid}>
         {GIFTS.map((g) => (
@@ -234,7 +234,7 @@ export default function Gift() {
           <Pressable style={styles.sheet} onPress={() => {}}>
             <Image source={COIN} style={styles.buyCoinIcon} />
             <Text style={styles.sheetTitle}>Get Bixi coins</Text>
-            <Text style={styles.sheetBody}>Coins are shared with {partnerName} — either of you can spend them. Each gift costs {GIFT_COST}.</Text>
+            <Text style={styles.sheetBody}>Coins are shared with {partnerName} - either of you can spend them. Each gift costs {GIFT_COST}.</Text>
 
             {loadingPacks ? (
               <ActivityIndicator color="#e8a3c4" style={{ marginVertical: 26 }} />

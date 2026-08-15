@@ -1,5 +1,5 @@
 /**
- * Type system — Fraunces (serif, headlines + Bixi's spoken lines + specimen labels),
+ * Type system - Fraunces (serif, headlines + Bixi's spoken lines + specimen labels),
  * Hanken Grotesk (UI/body), IBM Plex Mono (eyebrows / field-note meta / stats).
  * Family strings match the @expo-google-fonts exports loaded in app/_layout.tsx.
  */

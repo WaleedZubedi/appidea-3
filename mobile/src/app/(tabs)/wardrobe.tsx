@@ -53,8 +53,8 @@ export default function Wardrobe() {
         <Text style={styles.title}>Wardrobe</Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: insets.bottom + 150 }}>
-        <Text style={styles.sub}>Dress up {bixiName} — whatever look you pick, your person sees it too. New looks unlock as you two keep showing up. 🌱</Text>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: insets.bottom + 220 }} showsVerticalScrollIndicator={false}>
+        <Text style={styles.sub}>Dress up {bixiName} - whatever look you pick, your person sees it too. New looks unlock as you two keep showing up. 🌱</Text>
         <Text style={styles.section}>Looks</Text>
         <View style={styles.grid}>
           {STYLES.map((st) => {

@@ -36,7 +36,7 @@ const KIND_META: Record<string, { emoji: string; color: string; verb: string }> 
 };
 
 const MILE_META: Record<string, { glyph: string; title: (d: string | null) => string }> = {
-  bloom: { glyph: '🌸', title: () => 'Bloomed — a second keeper joined' },
+  bloom: { glyph: '🌸', title: () => 'Bloomed - a second keeper joined' },
   growth: { glyph: '🌿', title: (d) => `Grew into a ${d ?? 'new stage'}` },
   revive: { glyph: '↺', title: () => 'Woke from dormancy' },
   milestone: { glyph: '★', title: (d) => d ?? 'A milestone' },
@@ -147,7 +147,7 @@ export default function Journal() {
           <Text style={styles.title}>Journal</Text>
           <Text style={styles.lede}>Every moment with {s.bixiName} is pressed here like a leaf.</Text>
 
-          {/* streak activity calendar — tap to open the 4×4 grid */}
+          {/* streak activity calendar - tap to open the 4×4 grid */}
           <Pressable style={styles.card} onPress={() => setCalOpen((o) => !o)}>
             <View style={styles.calHead}>
               <View>
@@ -180,7 +180,7 @@ export default function Journal() {
 
           {tab === 'daily' ? (
             dailyGroups.length === 0 ? (
-              <Empty text="Each day you care for him lands here — who did what, at a glance." />
+              <Empty text="Each day you care for him lands here - who did what, at a glance." />
             ) : (
               <View style={{ gap: 10 }}>
                 {dailyGroups.map(([d, g]) => {
@@ -213,7 +213,7 @@ export default function Journal() {
             )
           ) : (
             <View style={{ gap: 10 }}>
-              {/* the specimen card — hatch date, always first */}
+              {/* the specimen card - hatch date, always first */}
               <View style={styles.specimen}>
                 <Text style={styles.specimenEyebrow}>SPECIMEN Nº01</Text>
                 <Text style={styles.specimenName}>{s.bixiName}</Text>

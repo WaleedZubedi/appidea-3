@@ -1,5 +1,5 @@
 /**
- * Notes — a warm little back-and-forth between the two keepers. Pair-scoped,
+ * Notes - a warm little back-and-forth between the two keepers. Pair-scoped,
  * realtime. Leave a note or reply to one; the homepage shows an unread hint to
  * whoever's waiting. (Table: public.notes, migration 0020.)
  */
@@ -100,7 +100,7 @@ export function StickyNotes({
       const m = (e as { message?: string })?.message ?? '';
       setSendErr(
         m.includes('note_cooldown')
-          ? 'You can leave one note every 6 hours — hang tight.'
+          ? 'You can leave one note every 6 hours - hang tight.'
           : 'Couldn’t send that note. Check your connection and try again.'
       );
     }
@@ -160,7 +160,7 @@ export function StickyNotes({
               ) : locked ? (
                 <Text style={styles.hintLocked}>🔒  One note every 6 hours · next in {countdown(remaining)}</Text>
               ) : (
-                <Text style={styles.hint}>💌  One note every 6 hours — make it count.</Text>
+                <Text style={styles.hint}>💌  One note every 6 hours - make it count.</Text>
               )}
             </View>
 

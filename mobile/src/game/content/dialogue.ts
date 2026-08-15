@@ -1,5 +1,5 @@
 /**
- * Bixi's voice (Area 8) — multi-register, governed by mood STATE.
+ * Bixi's voice (Area 8) - multi-register, governed by mood STATE.
  * Playful when thriving → tender when sad → wistful when dormant. Uses the partner's
  * name when known ({partner}), generic fallback otherwise. Longing, never blame.
  */
@@ -60,5 +60,5 @@ export function bixiLine(
 export const REACTION_HATCH = 'Oh! …hello. You\'re my person.';
 export const REACTION_BLOOM = 'There are two of you now. I can feel it 🌸';
 export const REACTION_REVIVE = 'You came back. You came *back*.';
-export const REACTION_BOTH_HERE = 'You\'re both here at once — my whole heart 💞';
+export const REACTION_BOTH_HERE = 'You\'re both here at once - my whole heart 💞';
 export const SECRET_LINE = 'Okay… I\'ll tell you something. Come closer.';

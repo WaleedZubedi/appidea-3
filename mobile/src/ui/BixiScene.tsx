@@ -1,6 +1,6 @@
 /**
  * Bixi on his specimen plate. Uses the placeholder videos (idle/drift/dormant + one-shot
- * feed/water/tap/revive). These are stand-ins — Saud will hand over real clips (or a Rive
+ * feed/water/tap/revive). These are stand-ins - Saud will hand over real clips (or a Rive
  * file) later; the mapping stays the same. See videos/README.md.
  */
 import { useVideoPlayer, VideoView } from 'expo-video';
