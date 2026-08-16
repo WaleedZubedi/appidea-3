@@ -1,6 +1,7 @@
+import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -19,6 +20,7 @@ const HERO = require('../../../assets/images/wardrobe_hero.png');
 
 const CREAM = '#f5efe3';
 const BG = '#140e08';
+const CARD_BG = '#1f1913'; // opaque equivalent of the old translucent card - blocks the hero behind it
 
 type StyleDef = { key: string; name: string; blurb: string; img: number; req: number; tint: string; icon: 'leaf' | 'flower' | 'star'; real?: boolean };
 
@@ -65,6 +67,7 @@ export default function Wardrobe() {
   const insets = useSafeAreaInsets();
   const s = useBixi();
   const [busy, setBusy] = useState(false);
+  const [lockMsg, setLockMsg] = useState<{ title: string; body: string } | null>(null);
 
   const best = s.bestStreak ?? 0;
   const current = s.bixiStyle ?? 'original';
@@ -80,8 +83,8 @@ export default function Wardrobe() {
 
   const selectStyle = async (st: StyleDef) => {
     if (busy || st.key === current) return;
-    if (best < st.req) { Alert.alert('Locked', `Keep a ${st.req}-day streak going to unlock this look.`); return; }
-    if (st.real === false) { Alert.alert('Coming soon 🌱', `${st.name} is on the way — keep your streak going!`); return; }
+    if (best < st.req) { setLockMsg({ title: 'Locked', body: `Reach a ${st.req}-day streak to unlock ${st.name}.` }); return; }
+    if (st.real === false) { setLockMsg({ title: 'Coming soon 🌱', body: `${st.name} is on the way. Keep your streak going!` }); return; }
     const prev = current;
     useBixi.setState({ bixiStyle: st.key as BixiStyle });
     if (IS_ONLINE && s.pairId) {
@@ -120,22 +123,27 @@ export default function Wardrobe() {
 
   return (
     <View style={styles.wrap}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingBottom: insets.bottom + 110 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 110 }} showsVerticalScrollIndicator={false}>
 
-        {/* ── header with hero ── */}
-        <View style={styles.header}>
-          <View style={styles.heroWrap}>
-            <Image source={HERO} style={styles.hero} resizeMode="cover" />
-            <LinearGradient colors={[BG, 'rgba(20,14,8,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 0.85, y: 0.5 }} style={StyleSheet.absoluteFill} />
-            <LinearGradient colors={['transparent', BG]} start={{ x: 0.5, y: 0.5 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
+        {/* hero + title in one clipped block that scrolls away - the image is confined here and never bleeds behind the cards below */}
+        <View style={[styles.heroBlock, { paddingTop: insets.top + 6 }]}>
+          <View style={styles.heroLayer} pointerEvents="none">
+            <ExpoImage source={HERO} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ top: '20%', left: '64%' }} />
+            <LinearGradient colors={[BG, 'rgba(20,14,8,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 0.82, y: 0.5 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={['transparent', BG]} start={{ x: 0.5, y: 0.42 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={['rgba(20,14,8,0.5)', 'transparent']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.28 }} style={StyleSheet.absoluteFill} />
           </View>
-          <View style={styles.headerText}>
-            <View style={styles.titleRow}>
-              <Text style={styles.title}>Wardrobe</Text>
-              <Text style={styles.sparkle}>✦</Text>
+
+          {/* ── header ── */}
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <View style={styles.titleRow}>
+                <Text style={styles.title}>Wardrobe</Text>
+                <Text style={styles.sparkle}>✦</Text>
+              </View>
+              <Text style={styles.sub}>Pick {bixiName}’s look – you and your co-parent both see the same stage.</Text>
+              <Text style={styles.sub}>New looks unlock as your streak grows. 🌱</Text>
             </View>
-            <Text style={styles.sub}>Pick {bixiName}’s look – you and your co-parent both see the same stage.</Text>
-            <Text style={styles.sub}>New looks unlock as your streak grows. 🌱</Text>
           </View>
         </View>
 
@@ -184,6 +192,20 @@ export default function Wardrobe() {
         <View style={[styles.grid, { marginTop: 14 }]}>{STYLES.slice(3, 5).map(renderCard)}</View>
 
       </ScrollView>
+
+      {/* custom locked / coming-soon modal (never the default OS alert) */}
+      <Modal visible={!!lockMsg} transparent animationType="fade" onRequestClose={() => setLockMsg(null)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setLockMsg(null)}>
+          <Pressable style={styles.modalSheet} onPress={() => {}}>
+            <Text style={styles.modalIcon}>🔒</Text>
+            <Text style={styles.modalTitle}>{lockMsg?.title}</Text>
+            <Text style={styles.modalBody}>{lockMsg?.body}</Text>
+            <Pressable style={styles.modalBtn} onPress={() => setLockMsg(null)}>
+              <Text style={styles.modalBtnTxt}>Got it</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -191,10 +213,10 @@ export default function Wardrobe() {
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: BG },
 
-  header: { height: 146, paddingHorizontal: 22, justifyContent: 'center' },
-  heroWrap: { position: 'absolute', right: 0, top: -8, width: 250, height: 182 },
-  hero: { width: '100%', height: '100%' },
-  headerText: { maxWidth: '62%' },
+  heroBlock: { overflow: 'hidden' },
+  header: { minHeight: 168, paddingHorizontal: 22, justifyContent: 'center' },
+  heroLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '74%' },
+  headerText: { maxWidth: '60%' },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   title: { fontFamily: fonts.serif, fontSize: 38, color: CREAM, letterSpacing: -0.5, lineHeight: 42 },
   sparkle: { fontFamily: fonts.sans, fontSize: 13, color: '#f4b942', marginTop: 5 },
@@ -206,7 +228,7 @@ const styles = StyleSheet.create({
   sectionChipTxt: { fontFamily: fonts.sansBold, fontSize: 11.5, letterSpacing: 1.6, color: 'rgba(245,239,227,0.75)' },
 
   grid: { flexDirection: 'row', gap: 14, paddingHorizontal: 18 },
-  card: { flex: 1, backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderRadius: 22, padding: 10 },
+  card: { flex: 1, backgroundColor: CARD_BG, borderWidth: 1, borderRadius: 22, padding: 10 },
   thumb: { height: 150, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.25)', overflow: 'hidden' },
   thumbImg: { width: '100%', height: '100%' },
   badge: { position: 'absolute', top: 9, left: 9, width: 29, height: 29, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
@@ -223,7 +245,7 @@ const styles = StyleSheet.create({
   wearTxt: { fontFamily: fonts.sansBold, fontSize: 15, color: '#241811' },
   wearTxtLocked: { color: 'rgba(245,239,227,0.6)' },
 
-  wideCard: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 18, marginTop: 14, borderWidth: 1, borderRadius: 22, backgroundColor: 'rgba(245,239,227,0.05)', padding: 10, gap: 14 },
+  wideCard: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 18, marginTop: 14, borderWidth: 1, borderRadius: 22, backgroundColor: CARD_BG, padding: 10, gap: 14 },
   wideThumb: { width: 150, height: 172, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.25)', overflow: 'hidden' },
   wideContent: { flex: 1, justifyContent: 'center' },
   wideTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -232,4 +254,13 @@ const styles = StyleSheet.create({
   wideName: { fontFamily: fonts.serifSemibold, fontSize: 21, color: CREAM, marginTop: 7 },
   wideBlurb: { fontFamily: fonts.sans, fontSize: 12.5, color: 'rgba(245,239,227,0.6)', marginTop: 2, lineHeight: 17 },
   wideWear: { marginTop: 10, alignSelf: 'stretch' },
+
+  // custom locked / coming-soon modal
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(10,7,4,0.85)', alignItems: 'center', justifyContent: 'center', padding: 34 },
+  modalSheet: { width: '100%', maxWidth: 320, backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, padding: 24, alignItems: 'center' },
+  modalIcon: { fontSize: 34, marginBottom: 10 },
+  modalTitle: { fontFamily: fonts.serifSemibold, fontSize: 21, color: CREAM, textAlign: 'center' },
+  modalBody: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.7)', textAlign: 'center', marginTop: 8, lineHeight: 20 },
+  modalBtn: { alignSelf: 'stretch', height: 46, borderRadius: 999, marginTop: 20, backgroundColor: '#e8a3c4', alignItems: 'center', justifyContent: 'center' },
+  modalBtnTxt: { fontFamily: fonts.sansBold, fontSize: 15, color: '#241811' },
 });

@@ -258,7 +258,7 @@ function StreakBadge({
   return (
     <Pressable style={styles.circleBtn} onPress={onPress} hitSlop={6}>
       {atRisk && <Animated.View style={[styles.streakGlow, { opacity }]} pointerEvents="none" />}
-      <Heart size={17} left={leftFill} right={rightFill} idKey="badge" />
+      <Text style={styles.streakFire}>🔥</Text>
       <Text style={styles.streakNum}>{streak}</Text>
     </Pressable>
   );
@@ -1428,6 +1428,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(12,8,4,0.42)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.18)',
   },
   streakNum: { fontFamily: fonts.sansBold, fontSize: 13, color: '#f0895f' },
+  streakFire: { fontSize: 14 },
   streakGlow: {
     position: 'absolute', top: -4, left: -4, right: -4, bottom: -4, borderRadius: 25,
     borderWidth: 1.5, borderColor: ACCENT,

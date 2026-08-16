@@ -1,3 +1,4 @@
+import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
@@ -16,10 +17,11 @@ import { fonts } from '@/theme/typography';
 const GIFT_COST = 5;
 const CREAM = '#f5efe3';
 const BG = '#140e08';
+const CARD_BG = '#1f1913'; // opaque equivalent of the old translucent card - blocks the hero behind it
 const COIN = require('../../../assets/images/coin.png');
 const IMG_FLOWER = require('../../../assets/images/gift_flower.png');
 const IMG_HUG = require('../../../assets/images/gift_hug.png');
-const HERO = require('../../../assets/images/wardrobe_hero.png');
+const HERO = require('../../../assets/images/gift_hero.png');
 // preview clips per skin - the preview shows what the partner will actually see
 const HUG_GIVE: Record<BixiStyle, number> = {
   original: require('../../../assets/bixi/hug_give.mp4'),
@@ -253,25 +255,30 @@ export default function Gift() {
   );
 
   return (
-    <View style={[styles.wrap, { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 92 }]}>
+    <View style={[styles.wrap, { paddingBottom: insets.bottom + 92 }]}>
 
-      {/* ── header with hero ── */}
-      <View style={styles.header}>
-        <View style={styles.heroWrap}>
-          <Image source={HERO} style={styles.hero} resizeMode="cover" />
-          <LinearGradient colors={[BG, 'rgba(20,14,8,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 0.85, y: 0.5 }} style={StyleSheet.absoluteFill} />
-          <LinearGradient colors={['transparent', BG]} start={{ x: 0.5, y: 0.45 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
+      {/* hero + title in one clipped block - the image is confined here and never bleeds behind the cards below */}
+      <View style={[styles.heroBlock, { paddingTop: insets.top + 6 }]}>
+        <View style={styles.heroLayer} pointerEvents="none">
+          <ExpoImage source={HERO} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ top: '18%', left: '54%' }} />
+          <LinearGradient colors={[BG, 'rgba(20,14,8,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 0.82, y: 0.5 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={['transparent', BG]} start={{ x: 0.5, y: 0.42 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={['rgba(20,14,8,0.5)', 'transparent']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.28 }} style={StyleSheet.absoluteFill} />
         </View>
-        <View style={styles.headerText}>
-          <View style={styles.titleRow}>
-            <Text style={styles.pageTitle}>Gifts</Text>
-            <Text style={styles.sparkle}>✦</Text>
+
+        {/* ── header ── */}
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <View style={styles.titleRow}>
+              <Text style={styles.pageTitle}>Gifts</Text>
+              <Text style={styles.sparkle}>✦</Text>
+            </View>
+            <Text style={styles.sub}>
+              {paired
+                ? `Send ${partnerName} a little something. ${bixiName} hand-delivers it when they open the app.`
+                : 'Invite your co-parent to unlock gifting. Hugs and flowers are just for the two of you.'}
+            </Text>
           </View>
-          <Text style={styles.sub}>
-            {paired
-              ? `Send ${partnerName} a little something. ${bixiName} hand-delivers it when they open the app.`
-              : 'Invite your co-parent to unlock gifting. Hugs and flowers are just for the two of you.'}
-          </Text>
         </View>
       </View>
 
@@ -450,9 +457,9 @@ const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: BG },
 
   // header + hero
-  header: { height: 128, paddingHorizontal: 22, justifyContent: 'center' },
-  heroWrap: { position: 'absolute', right: 0, top: -6, width: 236, height: 160 },
-  hero: { width: '100%', height: '100%' },
+  heroBlock: { overflow: 'hidden' },
+  header: { minHeight: 168, paddingHorizontal: 22, justifyContent: 'center' },
+  heroLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '74%' },
   headerText: { maxWidth: '64%' },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   pageTitle: { fontFamily: fonts.serif, fontSize: 38, color: CREAM, letterSpacing: -0.5, lineHeight: 42 },
@@ -468,7 +475,7 @@ const styles = StyleSheet.create({
 
   // 2 gift cards - flex to fill remaining height so the page never scrolls
   grid: { flex: 1, flexDirection: 'row', gap: 12, paddingHorizontal: 18 },
-  card: { flex: 1, backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 22, padding: 10 },
+  card: { flex: 1, backgroundColor: CARD_BG, borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 22, padding: 10 },
   thumb: { flex: 1, minHeight: 96, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.25)', overflow: 'hidden' },
   thumbImg: { width: '100%', height: '100%' },
   badge: { position: 'absolute', top: 9, left: 9, width: 29, height: 29, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
@@ -489,7 +496,7 @@ const styles = StyleSheet.create({
 
   // coins banner (top)
   coinsBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 18, marginTop: 2, marginBottom: 12, padding: 12, borderRadius: 18,
-    backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)' },
+    backgroundColor: CARD_BG, borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)' },
   coinCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(240,201,74,0.16)', borderWidth: 1, borderColor: 'rgba(240,201,74,0.5)' },
   footerText: { flex: 1, fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.7)', lineHeight: 16 },
   coinsChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 14, backgroundColor: 'rgba(232,163,196,0.14)', borderWidth: 1, borderColor: 'rgba(232,163,196,0.4)' },
