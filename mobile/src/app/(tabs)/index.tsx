@@ -643,7 +643,7 @@ export default function Home() {
     if (!s.pairId) return;
     try {
       const r = await sendGift(s.pairId, kind);
-      useBixi.setState({ walletCoins: r.coins, freeGiftsUsed: [...new Set([...s.freeGiftsUsed, kind])] });
+      useBixi.setState({ walletCoins: r.coins, freeGiftsUsed: [...new Set([...s.freeGiftsUsed, kind])], giftSentPending: true });
       const bx = s.bixiName || 'Bixi';
       setHomeSent(kind === 'flower'
         ? `${bx} is off to give ${partnerLabel} a flower 🌸`
@@ -1003,18 +1003,21 @@ export default function Home() {
           </Pressable>
         ) : null}
 
-        <Pressable style={styles.footerBtn} onPress={() => router.push('/growth')} hitSlop={8} disabled={!!giftOverlay} pointerEvents={giftOverlay ? 'none' : 'auto'}>
-          <View style={styles.footerRow}>
-            <Text style={styles.footer}>
-              Day {String(day).padStart(3, '0')} · {stage.emoji} {stage.label}
-            </Text>
+        <Pressable style={styles.footerCard} onPress={() => router.push('/growth')} hitSlop={8} disabled={!!giftOverlay} pointerEvents={giftOverlay ? 'none' : 'auto'}>
+          <View style={styles.footerTopRow}>
+            <View style={{ width: 13 }} />
+            <Text style={styles.footer}>Day {String(day).padStart(3, '0')} · {stage.emoji} {stage.label}</Text>
             <Svg width={13} height={13} viewBox="0 0 24 24">
               <Path d="M9 6l6 6-6 6" stroke={DIM} strokeWidth={2.3} fill="none" strokeLinecap="round" strokeLinejoin="round" />
             </Svg>
           </View>
-          <View style={styles.footerBar}>
-            <View style={[styles.footerBarFill, { width: `${Math.round(growthProg * 100)}%` }]} />
+          <View style={styles.footerBarRow}>
+            <View style={styles.footerLeaf}><Text style={styles.footerLeafTxt}>🌱</Text></View>
+            <View style={styles.footerBar}>
+              <View style={[styles.footerBarFill, { width: `${Math.round(growthProg * 100)}%` }]} />
+            </View>
           </View>
+          <Text style={styles.footerXp}>{Math.round(growthProg * 300)} / 300 XP</Text>
         </Pressable>
       </View>
 
@@ -1598,17 +1601,24 @@ const styles = StyleSheet.create({
   ctaDone: { marginTop: 6, paddingHorizontal: 18, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(127,192,122,0.16)', borderWidth: 1, borderColor: 'rgba(127,192,122,0.4)' },
   ctaDoneTxt: { fontFamily: fonts.sansSemibold, fontSize: 13.5, color: LEAF },
   invitePillText: { fontFamily: fonts.sansSemibold, fontSize: 14.5, color: ACCENT },
-  footerBtn: { alignItems: 'center', gap: 6, marginTop: 10 },
-  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  // XP-style progress card at the bottom - taps through to Growth
+  footerCard: {
+    marginTop: 10, width: 236, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, gap: 8,
+    backgroundColor: 'rgba(20,14,8,0.66)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)',
+  },
+  footerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   footer: {
-    fontFamily: fonts.mono, fontSize: 11, color: 'rgba(245,239,227,0.5)', letterSpacing: 0.4,
-    textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 },
+    fontFamily: fonts.mono, fontSize: 11, color: 'rgba(245,239,227,0.72)', letterSpacing: 0.3,
   },
-  footerBar: {
-    width: 172, height: 5, borderRadius: 3, overflow: 'hidden',
-    backgroundColor: 'rgba(245,239,227,0.16)',
+  footerBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  footerLeaf: {
+    width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(127,192,122,0.9)',
   },
-  footerBarFill: { height: 5, borderRadius: 3, backgroundColor: ACCENT },
+  footerLeafTxt: { fontSize: 12 },
+  footerBar: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: 'rgba(245,239,227,0.16)' },
+  footerBarFill: { height: 8, borderRadius: 4, backgroundColor: LEAF },
+  footerXp: { fontFamily: fonts.mono, fontSize: 10.5, color: 'rgba(245,239,227,0.55)', alignSelf: 'flex-end' },
 
   modalScrim: { flex: 1, backgroundColor: 'rgba(8,5,3,0.6)', justifyContent: 'flex-end' },
   inviteSheet: {

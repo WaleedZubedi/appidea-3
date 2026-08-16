@@ -154,8 +154,7 @@ export default function Gift() {
     if (busy) return;
     if (!unlocked) { Alert.alert('Locked', `Reach a ${UNLOCK_STREAK}-day streak to send gifts.`); return; }
     if (!paired) { Alert.alert('No co-parent yet', 'Invite your person first to send them a gift.'); return; }
-    // no send-lock: extra gifts are allowed and play one after another for the
-    // recipient. We just show a gentle "waiting for {name}" note below.
+    if (sentPending) return; // locked until the co-parent opens the last gift (button shows "Waiting…")
     setConfirm(g);
   };
 
@@ -195,7 +194,7 @@ export default function Gift() {
       </View>
       <Text style={styles.sub}>Surprise {partnerName} - {bixiName} hand-delivers it when they open the app. 🌸</Text>
       {sentPending && (
-        <Text style={styles.waitingNote}>Waiting for {partnerName} to open your last gift - you can still send more.</Text>
+        <Text style={styles.waitingNote}>Waiting for {partnerName} to open your gift - {bixiName} hands it over the moment they visit. One at a time 🌸</Text>
       )}
 
       <View style={styles.grid}>
@@ -210,8 +209,8 @@ export default function Gift() {
             <Pressable onPress={() => setPreview(g.kind)} style={styles.previewLink}>
               <Text style={styles.previewLinkText}>Preview</Text>
             </Pressable>
-            <Pressable onPress={() => openSend(g)} disabled={busy || !unlocked} style={[styles.pill, unlocked ? styles.pillSend : styles.pillOff]}>
-              {!unlocked ? <Text style={styles.pillText}>Locked</Text> : <CoinCost />}
+            <Pressable onPress={() => openSend(g)} disabled={busy || !unlocked || sentPending} style={[styles.pill, unlocked && !sentPending ? styles.pillSend : styles.pillOff]}>
+              {!unlocked ? <Text style={styles.pillText}>Locked</Text> : sentPending ? <Text style={styles.pillText}>Waiting…</Text> : <CoinCost />}
             </Pressable>
           </View>
         ))}

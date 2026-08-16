@@ -53,9 +53,8 @@ export default function Wardrobe() {
         <Text style={styles.title}>Wardrobe</Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: insets.bottom + 150 }} showsVerticalScrollIndicator={false}>
-        <Text style={styles.sub}>Dress up {bixiName} - whatever look you pick, your person sees it too. New looks unlock as you two keep showing up. 🌱</Text>
-        <Text style={styles.section}>Looks</Text>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 10, paddingBottom: insets.bottom + 130 }} showsVerticalScrollIndicator={false}>
+        <Text style={styles.sub}>Pick {bixiName}'s look - you and your co-parent both see the same stage. New looks unlock as your streak grows. 🌱</Text>
         <View style={styles.grid}>
           {STYLES.map((st) => {
             const selected = st.key === current;
@@ -85,13 +84,12 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#140e08', paddingHorizontal: 20, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: 'rgba(245,239,227,0.08)' },
   backBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
   title: { fontFamily: fonts.serif, fontSize: 28, color: '#f5efe3' },
-  sub: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.6)', marginTop: 12, lineHeight: 20 },
-  section: { fontFamily: fonts.sansSemibold, fontSize: 13, color: 'rgba(245,239,227,0.5)', letterSpacing: 1, textTransform: 'uppercase', marginTop: 24, marginBottom: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  card: { width: '47.5%', backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 18, padding: 14, alignItems: 'center' },
+  sub: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.6)', marginTop: 10, marginBottom: 18, lineHeight: 20 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, justifyContent: 'space-between' },
+  card: { width: '48%', backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 20, padding: 12, alignItems: 'center' },
   cardSelected: { borderColor: '#e8a3c4', backgroundColor: 'rgba(232,163,196,0.10)' },
   cardLocked: { opacity: 0.75 },
-  thumb: { width: '100%', height: 124, borderRadius: 14, backgroundColor: 'rgba(245,239,227,0.06)', overflow: 'hidden', marginBottom: 10 },
+  thumb: { width: '100%', height: 210, borderRadius: 16, backgroundColor: 'rgba(245,239,227,0.06)', overflow: 'hidden', marginBottom: 10 },
   thumbImg: { width: '100%', height: '100%' },
   lockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(10,7,4,0.5)', alignItems: 'center', justifyContent: 'center' },
   lockEmoji: { fontSize: 28 },

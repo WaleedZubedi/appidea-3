@@ -193,15 +193,12 @@ export function GlowNote({
       <Pressable onPress={openIt} style={styles.noteWrap} hitSlop={8}>
         <Animated.View style={[styles.noteGlow, { opacity: glowOpacity, borderColor: glowColor, shadowColor: glowColor }]} pointerEvents="none" />
         <View style={[styles.sticky, { borderColor: glowColor }]}>
-          <Text style={styles.noteHead}>Note to us</Text>
+          <Text style={styles.noteHead} numberOfLines={1}>Note to {partnerName}</Text>
           {partnerNote ? (
-            <Text style={styles.noteBody} numberOfLines={3}>{partnerNote.body}</Text>
+            <Text style={styles.noteBody} numberOfLines={2}>{partnerNote.body}</Text>
           ) : (
-            <Text style={styles.notePlaceholder} numberOfLines={3}>Tap to leave a note…</Text>
+            <Text style={styles.notePlaceholder} numberOfLines={2}>Tap to leave a note…</Text>
           )}
-          <View style={styles.noteEditRow}>
-            <Text style={styles.noteEdit}>Edit ✏️</Text>
-          </View>
         </View>
       </Pressable>
 
@@ -318,17 +315,15 @@ const styles = StyleSheet.create({
     shadowColor: '#7fc07a', shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 },
   },
   sticky: {
-    width: 178, minHeight: 108,
-    paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10, borderRadius: 18,
+    width: 178, minHeight: 72,
+    paddingHorizontal: 13, paddingTop: 9, paddingBottom: 10, borderRadius: 16,
     backgroundColor: 'rgba(20,14,8,0.82)', borderWidth: 1, borderColor: '#a8ec8e',
     shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
     elevation: 4,
   },
-  noteHead: { fontFamily: fonts.sansBold, fontSize: 14, color: CREAM, marginBottom: 5 },
-  noteBody: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.9)', lineHeight: 18 },
-  notePlaceholder: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.5)', fontStyle: 'italic', lineHeight: 18 },
-  noteEditRow: { alignSelf: 'flex-end', marginTop: 8 },
-  noteEdit: { fontFamily: fonts.sansSemibold, fontSize: 12, color: DIM },
+  noteHead: { fontFamily: fonts.sansBold, fontSize: 12, color: CREAM, marginBottom: 4, letterSpacing: 0.1 },
+  noteBody: { fontFamily: fonts.sans, fontSize: 12.5, color: 'rgba(245,239,227,0.9)', lineHeight: 17 },
+  notePlaceholder: { fontFamily: fonts.sans, fontSize: 12.5, color: 'rgba(245,239,227,0.5)', fontStyle: 'italic', lineHeight: 17 },
 
   fill: { flex: 1 },
   scrim: { flex: 1, backgroundColor: 'rgba(6,4,2,0.6)', justifyContent: 'flex-end' },

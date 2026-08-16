@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { fonts } from '@/theme';
@@ -18,13 +19,13 @@ const RAIL_OFF = 'rgba(245,239,227,0.14)';
 // the comfort ladder - each streak opens up a new moment with him. The first
 // moment is his shy little dance at a 30-day streak; everything grows from there.
 // {name} → the pet's name. `img` is the milestone art; the Day-365 keepsake is TBD.
-type Milestone = { streak: number; title: string; desc: string; tint: string; img?: number; pairedOnly?: boolean; imgTop?: boolean };
+type Milestone = { streak: number; title: string; desc: string; tint: string; img?: number; pairedOnly?: boolean; imgTop?: boolean; look?: boolean };
 const MILESTONES: Milestone[] = [
-  { streak: 0, title: 'The day you hatched', tint: '#9ccf8f', img: require('../../../assets/growth/day0.png'),
+  { streak: 0, title: 'The day you hatched', tint: '#9ccf8f', img: require('../../../assets/growth/day0.png'), look: true,
     desc: '{name} cracked out of his egg - tiny, curious, and all yours. This is where it began.' },
-  { streak: 2, title: 'A little bigger', tint: '#7fc0a0', img: require('../../../assets/growth/day2.png'),
+  { streak: 2, title: 'A little bigger', tint: '#7fc0a0', img: require('../../../assets/growth/day2.png'), look: true,
     desc: '{name} grows out of his baby self into Little {name} - a fresh look you can wear in the Wardrobe.' },
-  { streak: 15, title: 'A flower crown', tint: '#e8a3c4', img: require('../../../assets/images/look_glowup.png'), imgTop: true,
+  { streak: 15, title: 'A flower crown', tint: '#e8a3c4', img: require('../../../assets/growth/day15.png'), imgTop: true, look: true,
     desc: '{name} blossoms - he earns a flower crown and a whole new look you can wear in the Wardrobe.' },
   { streak: 30, title: 'A shy little dance', tint: '#e090b5', img: require('../../../assets/growth/dance.jpg'),
     desc: '{name} shows you a secret dance move he is far too shy to do for anyone else.' },
@@ -44,6 +45,7 @@ const MILESTONES: Milestone[] = [
 
 export default function Growth() {
   const s = useBixi();
+  const router = useRouter();
   const paired = modeOf(s.keepers) === 'paired';
   const name = s.bixiName;
   const best = s.bestStreak;
@@ -92,6 +94,7 @@ export default function Growth() {
                 isLast={i === items.length - 1}
                 topOn={m.reached}
                 bottomOn={i < items.length - 1 && items[i + 1].reached}
+                onPress={m.reached && m.look ? () => router.push('/wardrobe') : undefined}
               />
             ))}
           </View>
@@ -103,10 +106,10 @@ export default function Growth() {
 }
 
 function TimelineItem({
-  m, name, isNext, paired, isFirst, isLast, topOn, bottomOn,
+  m, name, isNext, paired, isFirst, isLast, topOn, bottomOn, onPress,
 }: {
   m: Milestone & { reached: boolean }; name: string; isNext: boolean; paired: boolean;
-  isFirst: boolean; isLast: boolean; topOn: boolean; bottomOn: boolean;
+  isFirst: boolean; isLast: boolean; topOn: boolean; bottomOn: boolean; onPress?: () => void;
 }) {
   const locked = !m.reached;
   const needsPartner = !!m.pairedOnly && !paired;
@@ -119,14 +122,13 @@ function TimelineItem({
         <View style={[styles.railSeg, { flex: 1, opacity: isLast ? 0 : 1 }, bottomOn && styles.railOn]} />
       </View>
 
-      {/* the card */}
-      <View style={[styles.card, isNext && styles.cardNext]}>
+      {/* the card - unlocked looks tap through to the Wardrobe */}
+      <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.card, isNext && styles.cardNext, pressed && onPress ? { opacity: 0.85 } : null]}>
         {/* ── milestone art ── */}
         <View style={[styles.slot, { borderColor: m.tint + (locked ? '2a' : '55') }]}>
           {m.img ? (
-            // day-2 / day-15 looks show the WHOLE Bixi (contain) so his head + crown
-            // aren't cropped; the photo milestones stay edge-to-edge (cover).
-            <Image source={m.img} style={StyleSheet.absoluteFill} contentFit={m.imgTop ? 'contain' : 'cover'} transition={200} />
+            // scene art fills the card (cover); day-15 aligns to the top so the crown shows.
+            <Image source={m.img} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={m.imgTop ? 'top' : 'center'} transition={200} />
           ) : (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: m.tint + '22' }]} />
           )}
@@ -145,8 +147,9 @@ function TimelineItem({
           </View>
           <Text style={[styles.cardTitle, locked && { color: 'rgba(245,239,227,0.82)' }]}>{m.title}</Text>
           <Text style={[styles.cardDesc, locked && { color: FAINT }]}>{m.desc.replace(/\{name\}/g, name)}</Text>
+          {onPress ? <Text style={styles.wearLink}>Tap to wear in Wardrobe ›</Text> : null}
         </View>
-      </View>
+      </Pressable>
     </View>
   );
 }
@@ -201,4 +204,5 @@ const styles = StyleSheet.create({
   nextTag: { fontFamily: fonts.sansBold, fontSize: 11, color: ACCENT },
   cardTitle: { fontFamily: fonts.serifSemibold, fontSize: 19, color: CREAM, letterSpacing: -0.2 },
   cardDesc: { fontFamily: fonts.sans, fontSize: 13.5, color: DIM, lineHeight: 20, marginTop: 3 },
+  wearLink: { fontFamily: fonts.sansSemibold, fontSize: 12.5, color: ACCENT, marginTop: 8 },
 });

@@ -41,7 +41,7 @@ const GIFTS: Record<'base' | 'little' | 'upgraded', GiftSet> = {
     flowerGive: require('../../assets/bixi/lil_flower_give.mp4'),
     flowerAccepted: require('../../assets/bixi/lil_flower_accepted.mp4'),
     hugGive: require('../../assets/bixi/lil_hug_give.mp4'),
-    acceptMs: 958 + 120, hugMs: 10083 + 120, flowerGiveMs: 4042, pauseTailMs: 2000,
+    acceptMs: 958 + 120, hugMs: 10083 + 120, flowerGiveMs: 3042, pauseTailMs: 1000,
   },
   upgraded: {
     flowerGive: require('../../assets/bixi/up_flower_give.mp4'),
@@ -139,9 +139,10 @@ export function GiftDelivery({ kind, line, style = 'original', onDone }: {
     <View style={StyleSheet.absoluteFill}>
       <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
 
-      {/* Bixi's line - small glowing text over his head, no background, centered */}
+      {/* Bixi's line - small glowing text right above his head (no background),
+          low enough to clear the header note + mood box */}
       {step !== 'idle' && !!line && (
-        <View style={[styles.lineWrap, { top: insets.top + 82 }]} pointerEvents="none">
+        <View style={styles.lineWrap} pointerEvents="none">
           <Animated.Text style={[styles.lineTxt, { opacity: textGlow }]}>{line}</Animated.Text>
         </View>
       )}
@@ -162,7 +163,8 @@ export function GiftDelivery({ kind, line, style = 'original', onDone }: {
 }
 
 const styles = StyleSheet.create({
-  lineWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 30 },
+  // sits ~34% down the screen - right above Bixi's head, clear of the header UI
+  lineWrap: { position: 'absolute', top: '34%', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 30 },
   lineTxt: {
     fontFamily: fonts.sansSemibold, fontSize: 15, color: '#fff', textAlign: 'center', letterSpacing: 0.2, lineHeight: 21,
     textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10,
