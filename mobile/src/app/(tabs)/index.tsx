@@ -1017,7 +1017,6 @@ export default function Home() {
               <View style={[styles.footerBarFill, { width: `${Math.round(growthProg * 100)}%` }]} />
             </View>
           </View>
-          <Text style={styles.footerXp}>{Math.round(growthProg * 300)} / 300 XP</Text>
         </Pressable>
       </View>
 
@@ -1601,24 +1600,23 @@ const styles = StyleSheet.create({
   ctaDone: { marginTop: 6, paddingHorizontal: 18, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(127,192,122,0.16)', borderWidth: 1, borderColor: 'rgba(127,192,122,0.4)' },
   ctaDoneTxt: { fontFamily: fonts.sansSemibold, fontSize: 13.5, color: LEAF },
   invitePillText: { fontFamily: fonts.sansSemibold, fontSize: 14.5, color: ACCENT },
-  // XP-style progress card at the bottom - taps through to Growth
+  // compact growth progress card at the bottom - taps through to Growth
   footerCard: {
-    marginTop: 10, width: 236, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, gap: 8,
+    marginTop: 10, width: 196, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 15, gap: 6,
     backgroundColor: 'rgba(20,14,8,0.66)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)',
   },
   footerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   footer: {
-    fontFamily: fonts.mono, fontSize: 11, color: 'rgba(245,239,227,0.72)', letterSpacing: 0.3,
+    fontFamily: fonts.mono, fontSize: 10.5, color: 'rgba(245,239,227,0.72)', letterSpacing: 0.3,
   },
-  footerBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  footerBarRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   footerLeaf: {
-    width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
+    width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(127,192,122,0.9)',
   },
-  footerLeafTxt: { fontSize: 12 },
-  footerBar: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: 'rgba(245,239,227,0.16)' },
-  footerBarFill: { height: 8, borderRadius: 4, backgroundColor: LEAF },
-  footerXp: { fontFamily: fonts.mono, fontSize: 10.5, color: 'rgba(245,239,227,0.55)', alignSelf: 'flex-end' },
+  footerLeafTxt: { fontSize: 9 },
+  footerBar: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(245,239,227,0.16)' },
+  footerBarFill: { height: 4, borderRadius: 2, backgroundColor: LEAF },
 
   modalScrim: { flex: 1, backgroundColor: 'rgba(8,5,3,0.6)', justifyContent: 'flex-end' },
   inviteSheet: {

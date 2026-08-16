@@ -79,7 +79,7 @@ export function GiftDelivery({ kind, line, style = 'original', onDone }: {
   const status = useEvent(player, 'statusChange', { status: player.status }).status;
   const ready = status === 'readyToPlay';
 
-  // gentle glow pulse shared by the line text and the Accept button
+  // gentle glow pulse for the Accept button
   const glow = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(
@@ -91,6 +91,16 @@ export function GiftDelivery({ kind, line, style = 'original', onDone }: {
     loop.start();
     return () => loop.stop();
   }, [glow]);
+
+  // the line fades in, holds, then fades away
+  const lineOpacity = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.sequence([
+      Animated.timing(lineOpacity, { toValue: 1, duration: 350, useNativeDriver: true }),
+      Animated.delay(2600),
+      Animated.timing(lineOpacity, { toValue: 0, duration: 800, useNativeDriver: true }),
+    ]).start();
+  }, [lineOpacity]);
 
   useEffect(() => {
     if (!ready) return;
@@ -131,7 +141,6 @@ export function GiftDelivery({ kind, line, style = 'original', onDone }: {
   };
 
   const showAccept = kind === 'flower' && (flowerPause ? step === 'held' : step === 'give');
-  const textGlow = glow.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] });
   const glowOpacity = glow.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.95] });
   const glowScale = glow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
 
@@ -139,17 +148,16 @@ export function GiftDelivery({ kind, line, style = 'original', onDone }: {
     <View style={StyleSheet.absoluteFill}>
       <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
 
-      {/* Bixi's line - small glowing text right above his head (no background),
-          low enough to clear the header note + mood box */}
+      {/* Bixi's line - bold, sharp text just above his head; fades in then away */}
       {step !== 'idle' && !!line && (
-        <View style={styles.lineWrap} pointerEvents="none">
-          <Animated.Text style={[styles.lineTxt, { opacity: textGlow }]}>{line}</Animated.Text>
-        </View>
+        <Animated.View style={[styles.lineWrap, { opacity: lineOpacity }]} pointerEvents="none">
+          <Text style={styles.lineTxt}>{line}</Text>
+        </Animated.View>
       )}
 
       {/* glowing Accept button, pinned above the home footer with clear space */}
       {showAccept && (
-        <View style={[styles.acceptWrap, { bottom: insets.bottom + 132 }]} pointerEvents="box-none">
+        <View style={[styles.acceptWrap, { bottom: insets.bottom + 172 }]} pointerEvents="box-none">
           <Pressable onPress={accept} style={({ pressed }) => [pressed && { transform: [{ scale: 0.97 }] }]}>
             <Animated.View style={[styles.acceptGlow, { opacity: glowOpacity, transform: [{ scale: glowScale }] }]} />
             <View style={styles.acceptBtn}>
@@ -163,11 +171,12 @@ export function GiftDelivery({ kind, line, style = 'original', onDone }: {
 }
 
 const styles = StyleSheet.create({
-  // sits ~34% down the screen - right above Bixi's head, clear of the header UI
-  lineWrap: { position: 'absolute', top: '34%', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 30 },
+  // sits ~30% down - just above Bixi's head, clear of the header UI
+  lineWrap: { position: 'absolute', top: '30%', left: 0, right: 0, alignItems: 'center', paddingHorizontal: 28 },
+  // slick + sharp: bold, tight crisp shadow (no glow), high contrast on the video
   lineTxt: {
-    fontFamily: fonts.sansSemibold, fontSize: 15, color: '#fff', textAlign: 'center', letterSpacing: 0.2, lineHeight: 21,
-    textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 10,
+    fontFamily: fonts.sansBold, fontSize: 16.5, color: '#fff', textAlign: 'center', letterSpacing: 0.3, lineHeight: 22,
+    textShadowColor: 'rgba(0,0,0,0.9)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
   },
   acceptWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   acceptGlow: {

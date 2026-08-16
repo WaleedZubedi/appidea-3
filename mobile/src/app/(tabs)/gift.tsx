@@ -1,23 +1,25 @@
-import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { useBixi } from '@/game/store';
 import type { BixiStyle } from '@/game/types';
 import { giftState, sendGift, type GiftKind } from '@/lib/api';
-import { IS_ONLINE } from '@/lib/config';
-import { buyCoins, getCoinPacks, type CoinPack } from '@/lib/iap';
+import { IS_ONLINE, PRIVACY_URL, TERMS_URL } from '@/lib/config';
+import { buyCoins, buyMembership, getCoinPacks, getMembership, isSubscribed, restorePurchases, type CoinPack, type Membership } from '@/lib/iap';
 import { useAuth } from '@/lib/session';
 import { fonts } from '@/theme/typography';
 
-const UNLOCK_STREAK = 10;
 const GIFT_COST = 5;
+const CREAM = '#f5efe3';
+const BG = '#140e08';
 const COIN = require('../../../assets/images/coin.png');
 const IMG_FLOWER = require('../../../assets/images/gift_flower.png');
 const IMG_HUG = require('../../../assets/images/gift_hug.png');
+const HERO = require('../../../assets/images/wardrobe_hero.png');
 // preview clips per skin - the preview shows what the partner will actually see
 const HUG_GIVE: Record<BixiStyle, number> = {
   original: require('../../../assets/bixi/hug_give.mp4'),
@@ -30,14 +32,14 @@ const FLOWER_GIVE: Record<BixiStyle, number> = {
   upgraded: require('../../../assets/bixi/up_flower_give.mp4'),
 };
 
-type GiftDef = { kind: GiftKind; name: string; img: number; desc: string };
+type GiftDef = { kind: GiftKind; name: string; img: number; desc: string; tint: string; icon: 'heart' | 'flower' };
 
 const cap = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 const pick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
 
 const SENT_LINES: Record<GiftKind, string[]> = {
   flower: [
-    '{bixi} is a little shy - but he’ll hand the flower to {partner} 🌸',
+    '{bixi} is a little shy, but he’ll hand the flower to {partner} 🌸',
     '{bixi} picked a flower just for {partner}',
     'a flower for {partner}, carried over by {bixi}',
     '{bixi} is tip-toeing over to give {partner} a flower',
@@ -46,12 +48,41 @@ const SENT_LINES: Record<GiftKind, string[]> = {
     '{me}’s hug awaits {partner} the moment they visit {bixi} again 🤗',
     'a hug from {me}, waiting to wrap {partner} up next time they visit {bixi}',
     '{partner} has a hug from {me} waiting for them 🤗',
-    '{bixi} is holding {me}’s hug for {partner} - ready the moment they come back',
+    '{bixi} is holding {me}’s hug for {partner}, ready the moment they come back',
   ],
 };
 
+/** glowing neon-outline star (matches the Wardrobe + scene decor). */
+function NeonStar({ size = 20 }: { size?: number }) {
+  return (
+    <View style={{ shadowColor: '#f4b942', shadowOpacity: 0.9, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } }}>
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.3 6.3L12 20.7l-5.9 1.1 1.3-6.3-4.8-4.3 6.4-.7L12 2.6z"
+          stroke="#f4b942" strokeWidth={1.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+      </Svg>
+    </View>
+  );
+}
+function HeartIcon() {
+  return (
+    <Svg width={15} height={15} viewBox="0 0 24 24">
+      <Path d="M12 20.3l-1.4-1.3C5.4 14.2 2 11.2 2 7.5 2 4.4 4.4 2 7.5 2c1.7 0 3.4.8 4.5 2.1C13.1 2.8 14.8 2 16.5 2 19.6 2 22 4.4 22 7.5c0 3.7-3.4 6.7-8.6 11.5L12 20.3z" fill="#fff" />
+    </Svg>
+  );
+}
+function FlowerIcon() {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24">
+      {[0, 72, 144, 216, 288].map((a) => {
+        const r = (a * Math.PI) / 180;
+        return <Circle key={a} cx={12 + Math.sin(r) * 5.4} cy={12 - Math.cos(r) * 5.4} r={3.4} fill="#fff" />;
+      })}
+      <Circle cx={12} cy={12} r={2.6} fill="#e0866f" />
+    </Svg>
+  );
+}
+
 export default function Gift() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const s = useBixi();
   const [busy, setBusy] = useState(false);
@@ -64,17 +95,28 @@ export default function Gift() {
   const [loadingPacks, setLoadingPacks] = useState(false);
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [buyNote, setBuyNote] = useState<string | null>(null);
+  // monthly membership (auto-renewing coin drop)
+  const [membership, setMembership] = useState<Membership | null>(null);
+  const [subscribed, setSubscribed] = useState(false);
+  const [subBusy, setSubBusy] = useState(false);
 
-  // load the coin packs from the store whenever the sheet opens
+  // load the packs + membership + current status whenever the sheet opens
   useEffect(() => {
     if (!buyOpen) return;
     let alive = true;
     setLoadingPacks(true);
     getCoinPacks().then((p) => { if (alive) { setPacks(p); setLoadingPacks(false); } });
+    getMembership().then((m) => { if (alive) setMembership(m); });
+    isSubscribed().then((v) => { if (alive) setSubscribed(v); });
     return () => { alive = false; };
   }, [buyOpen]);
 
-  const openBuy = () => { setBuyNote(null); setBuyOpen(true); };
+  // coins/membership only make sense once gifting is unlocked (paired) - solo users
+  // can't buy; they get the invite prompt instead.
+  const openBuy = () => {
+    if (s.keepers.length < 2) { Alert.alert('Invite your person', 'Invite your co-parent to unlock gifting.'); return; }
+    setBuyNote(null); setBuyOpen(true);
+  };
 
   // coins are credited server-side by the RevenueCat webhook - poll the wallet a
   // few times after a purchase for the balance to land.
@@ -103,15 +145,44 @@ export default function Gift() {
     }
     const res = await buyCoins(pack.product, useAuth.getState().userId);
     if (res === 'cancelled') { setBuyingId(null); return; }
-    if (res === 'error') { setBuyingId(null); setBuyNote('Something went wrong - you were not charged.'); return; }
-    setBuyNote('Purchase complete - adding your coins…');
+    if (res === 'error') { setBuyingId(null); setBuyNote('Something went wrong. You were not charged.'); return; }
+    setBuyNote('Purchase complete. Adding your coins…');
     const landed = await refreshWallet(base);
     setBuyingId(null);
-    setBuyNote(landed ? `${pack.coins} coins added! 🎉` : 'Purchase complete - your coins will appear in a moment.');
+    setBuyNote(landed ? `${pack.coins} coins added! 🎉` : 'Purchase complete. Your coins will appear in a moment.');
   };
 
-  const unlocked = (s.bestStreak ?? 0) >= UNLOCK_STREAK;
+  const doSubscribe = async () => {
+    if (!membership || subBusy) return;
+    setSubBusy(true);
+    setBuyNote(null);
+    let base = s.walletCoins;
+    if (s.pairId) {
+      try { const g0 = await giftState(s.pairId); base = g0.coins; useBixi.setState({ walletCoins: g0.coins }); } catch { /* keep render value */ }
+    }
+    const res = await buyMembership(membership.product, useAuth.getState().userId);
+    if (res === 'cancelled') { setSubBusy(false); return; }
+    if (res === 'error') { setSubBusy(false); setBuyNote('Something went wrong. You were not charged.'); return; }
+    setSubscribed(true);
+    setBuyNote('Membership active. Adding your coins…');
+    const landed = await refreshWallet(base);
+    setSubBusy(false);
+    setBuyNote(landed ? `${membership.coins} coins added! Renews monthly.` : 'Membership active. Your coins will appear in a moment.');
+  };
+
+  const doRestore = async () => {
+    setBuyNote('Restoring…');
+    const ok = await restorePurchases();
+    setSubscribed(ok);
+    setBuyNote(ok ? 'Purchases restored.' : 'No active membership to restore.');
+  };
+
+  const manageSubscription = () => {
+    Linking.openURL('itms-apps://apps.apple.com/account/subscriptions').catch(() => {});
+  };
+
   const paired = s.keepers.length >= 2;
+  const unlocked = paired; // gifting unlocks on PAIRING only - no streak needed (day-0 paired users can gift)
   const bixiName = s.bixiName || 'Bixi';
   const self = s.keepers.find((k) => k.isSelf);
   const partner = s.keepers.find((k) => !k.isSelf);
@@ -143,8 +214,8 @@ export default function Gift() {
 
   const sentPending = s.giftSentPending;
   const GIFTS: GiftDef[] = [
-    { kind: 'hug', name: 'Virtual hug', img: IMG_HUG, desc: 'A warm hug for your person.' },
-    { kind: 'flower', name: 'Flower', img: IMG_FLOWER, desc: 'A flower, just because.' },
+    { kind: 'hug', name: 'Virtual hug', img: IMG_HUG, desc: 'A warm hug for your person.', tint: '#e0866f', icon: 'heart' },
+    { kind: 'flower', name: 'Flower', img: IMG_FLOWER, desc: 'A flower, just because.', tint: '#e8a3c4', icon: 'flower' },
   ];
   const previewCaption = preview === 'flower'
     ? `A flower, hand-delivered by ${bixiName} 🌸`
@@ -152,8 +223,7 @@ export default function Gift() {
 
   const openSend = (g: GiftDef) => {
     if (busy) return;
-    if (!unlocked) { Alert.alert('Locked', `Reach a ${UNLOCK_STREAK}-day streak to send gifts.`); return; }
-    if (!paired) { Alert.alert('No co-parent yet', 'Invite your person first to send them a gift.'); return; }
+    if (!paired) { Alert.alert('Invite your person', 'Invite your co-parent to unlock gifting.'); return; }
     if (sentPending) return; // locked until the co-parent opens the last gift (button shows "Waiting…")
     setConfirm(g);
   };
@@ -183,34 +253,72 @@ export default function Gift() {
   );
 
   return (
-    <View style={[styles.wrap, { paddingTop: insets.top + 10 }]}>
-      <View style={styles.head}>
-        <Text style={styles.title}>Gifts</Text>
-        <Pressable style={styles.coinWrap} onPress={openBuy} hitSlop={8}>
-          <Image source={COIN} style={styles.coinIcon} />
-          <Text style={styles.coins}>{s.walletCoins}</Text>
-          <View style={styles.coinPlus}><Text style={styles.coinPlusTxt}>+</Text></View>
-        </Pressable>
+    <View style={[styles.wrap, { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 92 }]}>
+
+      {/* ── header with hero ── */}
+      <View style={styles.header}>
+        <View style={styles.heroWrap}>
+          <Image source={HERO} style={styles.hero} resizeMode="cover" />
+          <LinearGradient colors={[BG, 'rgba(20,14,8,0)']} start={{ x: 0, y: 0.5 }} end={{ x: 0.85, y: 0.5 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={['transparent', BG]} start={{ x: 0.5, y: 0.45 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
+        </View>
+        <View style={styles.headerText}>
+          <View style={styles.titleRow}>
+            <Text style={styles.pageTitle}>Gifts</Text>
+            <Text style={styles.sparkle}>✦</Text>
+          </View>
+          <Text style={styles.sub}>
+            {paired
+              ? `Send ${partnerName} a little something. ${bixiName} hand-delivers it when they open the app.`
+              : 'Invite your co-parent to unlock gifting. Hugs and flowers are just for the two of you.'}
+          </Text>
+        </View>
       </View>
-      <Text style={styles.sub}>Surprise {partnerName} - {bixiName} hand-delivers it when they open the app. 🌸</Text>
+
+      {/* ── section chip ── */}
+      <View style={styles.sectionRow}>
+        <View style={styles.sectionLeaf}><FlowerIcon /></View>
+        <View style={styles.sectionChip}><Text style={styles.sectionChipTxt}>SEND A GIFT</Text></View>
+        <View style={styles.sectionLeaf}><FlowerIcon /></View>
+      </View>
+
+      {/* ── coins banner (top, right under the title) ── */}
+      <Pressable style={styles.coinsBanner} onPress={openBuy}>
+        <View style={styles.coinCircle}><Image source={COIN} style={{ width: 20, height: 20 }} /></View>
+        <Text style={styles.footerText}>
+          {paired ? `Coins are shared with ${partnerName}. Either of you can spend them.` : 'Invite your co-parent to unlock gifting and coins.'}
+        </Text>
+        <View style={styles.coinsChip}>
+          <Image source={COIN} style={{ width: 16, height: 16 }} />
+          <Text style={styles.coinsChipNum}>{s.walletCoins}</Text>
+          <View style={styles.coinPlus}><Text style={styles.coinPlusTxt}>+</Text></View>
+        </View>
+      </Pressable>
+
       {sentPending && (
-        <Text style={styles.waitingNote}>Waiting for {partnerName} to open your gift - {bixiName} hands it over the moment they visit. One at a time 🌸</Text>
+        <Text style={styles.waitingNote}>Waiting for {partnerName} to open your gift. One at a time 🌸</Text>
       )}
 
+      {/* ── two gift cards (flex to fill, no scroll) ── */}
       <View style={styles.grid}>
         {GIFTS.map((g) => (
-          <View key={g.kind} style={[styles.card, !unlocked && styles.cardLocked]}>
+          <View key={g.kind} style={styles.card}>
             <View style={styles.thumb}>
               <Image source={g.img} style={styles.thumbImg} resizeMode="cover" />
+              <View style={[styles.badge, { backgroundColor: g.tint }]}>{g.icon === 'heart' ? <HeartIcon /> : <FlowerIcon />}</View>
+              <View style={styles.starPos}><NeonStar /></View>
               {!unlocked && <View style={styles.lockOverlay}><Text style={styles.lockEmoji}>🔒</Text></View>}
             </View>
-            <Text style={styles.cardName}>{g.name}</Text>
-            <Text style={styles.cardBlurb}>{!unlocked ? `Unlocks at a ${UNLOCK_STREAK}-day streak` : g.desc}</Text>
-            <Pressable onPress={() => setPreview(g.kind)} style={styles.previewLink}>
-              <Text style={styles.previewLinkText}>Preview</Text>
+            <Text style={styles.cardName} numberOfLines={1}>{g.name}</Text>
+            <Text style={styles.cardBlurb} numberOfLines={2}>{!unlocked ? 'Invite your person to unlock gifting' : g.desc}</Text>
+            <Pressable onPress={() => openSend(g)} disabled={busy || sentPending}
+              style={[styles.sendBtn, unlocked && !sentPending ? { backgroundColor: g.tint } : styles.sendOff]}>
+              {!unlocked ? <Text style={styles.sendOffTxt}>Invite to unlock</Text>
+                : sentPending ? <Text style={styles.sendOffTxt}>Waiting…</Text>
+                : <CoinCost />}
             </Pressable>
-            <Pressable onPress={() => openSend(g)} disabled={busy || !unlocked || sentPending} style={[styles.pill, unlocked && !sentPending ? styles.pillSend : styles.pillOff]}>
-              {!unlocked ? <Text style={styles.pillText}>Locked</Text> : sentPending ? <Text style={styles.pillText}>Waiting…</Text> : <CoinCost />}
+            <Pressable onPress={() => setPreview(g.kind)} hitSlop={6} style={styles.previewLink}>
+              <Text style={styles.previewLinkTxt}>Preview</Text>
             </Pressable>
           </View>
         ))}
@@ -267,7 +375,29 @@ export default function Gift() {
           <Pressable style={styles.sheet} onPress={() => {}}>
             <Image source={COIN} style={styles.buyCoinIcon} />
             <Text style={styles.sheetTitle}>Get Bixi coins</Text>
-            <Text style={styles.sheetBody}>Coins are shared with {partnerName} - either of you can spend them. Each gift costs {GIFT_COST}.</Text>
+            <Text style={styles.sheetBody}>Coins are shared with {partnerName}. Either of you can spend them.</Text>
+
+            {/* monthly membership - auto-renewing coin drop */}
+            {membership && (
+              <View style={styles.memberCard}>
+                <View style={styles.memberTop}>
+                  <Text style={styles.memberTitle}>Bixi Membership</Text>
+                  <Text style={styles.memberPrice}>{membership.priceString}/mo</Text>
+                </View>
+                <Text style={styles.memberSub}>{membership.coins} coins every month, automatically. Cancel anytime.</Text>
+                {subscribed ? (
+                  <Pressable style={styles.memberBtnActive} onPress={manageSubscription}>
+                    <Text style={styles.memberBtnActiveTxt}>Active · Manage</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable style={styles.memberBtn} disabled={subBusy} onPress={() => void doSubscribe()}>
+                    {subBusy ? <ActivityIndicator color="#241811" /> : <Text style={styles.memberBtnTxt}>Subscribe · {membership.priceString}/mo</Text>}
+                  </Pressable>
+                )}
+              </View>
+            )}
+
+            <Text style={styles.topUpLabel}>{membership ? 'Or top up any time' : 'Coin packs'}</Text>
 
             {loadingPacks ? (
               <ActivityIndicator color="#e8a3c4" style={{ marginVertical: 26 }} />
@@ -293,10 +423,22 @@ export default function Gift() {
 
             {buyNote && <Text style={styles.buyNote}>{buyNote}</Text>}
 
-            <Pressable style={[styles.sheetBtn, styles.sheetBtnGhost, { alignSelf: 'stretch', marginTop: 16 }]} onPress={() => setBuyOpen(false)}>
-              <Text style={styles.sheetBtnGhostText}>{buyNote?.includes('added') ? 'Done' : 'Close'}</Text>
+            <Pressable style={[styles.sheetBtn, styles.sheetBtnGhost, { flex: 0, alignSelf: 'stretch', marginTop: 16 }]} onPress={() => setBuyOpen(false)}>
+              <Text style={styles.sheetBtnGhostText}>{buyNote?.includes('added') || buyNote?.includes('restored') ? 'Done' : 'Close'}</Text>
             </Pressable>
-            <Text style={styles.buyLegal}>Charged to your Apple ID. Coins are non-refundable and have no cash value.</Text>
+            <Pressable onPress={() => void doRestore()} hitSlop={8} style={{ marginTop: 12 }}>
+              <Text style={styles.restoreLink}>Restore purchases</Text>
+            </Pressable>
+            <Text style={styles.buyLegal}>
+              {membership
+                ? `Membership auto-renews at ${membership.priceString}/mo until cancelled in Settings. Charged to your Apple ID. Coins are non-refundable and have no cash value.`
+                : 'Charged to your Apple ID. Coins are non-refundable and have no cash value.'}
+            </Text>
+            <View style={styles.legalLinks}>
+              <Text style={styles.legalLink} onPress={() => void Linking.openURL(TERMS_URL)}>Terms of Use</Text>
+              <Text style={styles.legalDot}>·</Text>
+              <Text style={styles.legalLink} onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -305,15 +447,57 @@ export default function Gift() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: '#140e08', paddingHorizontal: 20 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  backBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
-  title: { fontFamily: fonts.serif, fontSize: 26, color: '#f5efe3', flex: 1 },
-  coinWrap: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4, paddingHorizontal: 4 },
-  coinIcon: { width: 24, height: 24 },
-  coins: { fontFamily: fonts.sansSemibold, fontSize: 16, color: '#f5efe3' },
+  wrap: { flex: 1, backgroundColor: BG },
+
+  // header + hero
+  header: { height: 128, paddingHorizontal: 22, justifyContent: 'center' },
+  heroWrap: { position: 'absolute', right: 0, top: -6, width: 236, height: 160 },
+  hero: { width: '100%', height: '100%' },
+  headerText: { maxWidth: '64%' },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  pageTitle: { fontFamily: fonts.serif, fontSize: 38, color: CREAM, letterSpacing: -0.5, lineHeight: 42 },
+  sparkle: { fontFamily: fonts.sans, fontSize: 13, color: '#f4b942', marginTop: 5 },
+  sub: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.62)', lineHeight: 18, marginTop: 8 },
+
+  // section chip
+  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4, marginBottom: 8 },
+  sectionLeaf: { opacity: 0.5 },
+  sectionChip: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(245,239,227,0.16)', backgroundColor: 'rgba(245,239,227,0.04)' },
+  sectionChipTxt: { fontFamily: fonts.sansBold, fontSize: 11.5, letterSpacing: 1.6, color: 'rgba(245,239,227,0.75)' },
+  waitingNote: { fontFamily: fonts.sansSemibold, fontSize: 12, color: '#e8a3c4', textAlign: 'center', marginBottom: 8, paddingHorizontal: 22 },
+
+  // 2 gift cards - flex to fill remaining height so the page never scrolls
+  grid: { flex: 1, flexDirection: 'row', gap: 12, paddingHorizontal: 18 },
+  card: { flex: 1, backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 22, padding: 10 },
+  thumb: { flex: 1, minHeight: 96, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.25)', overflow: 'hidden' },
+  thumbImg: { width: '100%', height: '100%' },
+  badge: { position: 'absolute', top: 9, left: 9, width: 29, height: 29, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  starPos: { position: 'absolute', top: 9, right: 9 },
+  lockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(10,7,4,0.55)', alignItems: 'center', justifyContent: 'center' },
+  lockEmoji: { fontSize: 26 },
+  cardName: { fontFamily: fonts.serifSemibold, fontSize: 19, color: CREAM, textAlign: 'center', marginTop: 9 },
+  cardBlurb: { fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.6)', textAlign: 'center', marginTop: 3, lineHeight: 16, minHeight: 32 },
+  sendBtn: { marginTop: 8, height: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  sendOff: { backgroundColor: 'rgba(245,239,227,0.10)' },
+  sendOffTxt: { fontFamily: fonts.sansBold, fontSize: 13, color: 'rgba(245,239,227,0.65)' },
+  sendRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  sendLabel: { fontFamily: fonts.sansBold, fontSize: 15, color: '#241811' },
+  coinMini: { width: 17, height: 17 },
+  previewLink: { alignSelf: 'center', paddingVertical: 7 },
+  previewLinkTxt: { fontFamily: fonts.sansSemibold, fontSize: 12.5, color: 'rgba(245,239,227,0.6)', textDecorationLine: 'underline' },
+
+  // coins banner (top)
+  coinsBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 18, marginTop: 2, marginBottom: 12, padding: 12, borderRadius: 18,
+    backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)' },
+  coinCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(240,201,74,0.16)', borderWidth: 1, borderColor: 'rgba(240,201,74,0.5)' },
+  footerText: { flex: 1, fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.7)', lineHeight: 16 },
+  coinsChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 14, backgroundColor: 'rgba(232,163,196,0.14)', borderWidth: 1, borderColor: 'rgba(232,163,196,0.4)' },
+  coinsChipNum: { fontFamily: fonts.sansBold, fontSize: 15, color: CREAM },
   coinPlus: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#e8a3c4', alignItems: 'center', justifyContent: 'center', marginLeft: 1 },
   coinPlusTxt: { fontFamily: fonts.sansSemibold, fontSize: 13, color: '#241811', lineHeight: 15 },
+
+  // ── modals (unchanged) ──
   buyCoinIcon: { width: 54, height: 54, marginBottom: 10 },
   packList: { alignSelf: 'stretch', gap: 10, marginTop: 18 },
   packRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(245,239,227,0.06)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14, minHeight: 52 },
@@ -327,26 +511,20 @@ const styles = StyleSheet.create({
   buyEmpty: { fontFamily: fonts.sans, fontSize: 13.5, color: 'rgba(245,239,227,0.6)', textAlign: 'center', marginVertical: 22, lineHeight: 20 },
   buyNote: { fontFamily: fonts.sansSemibold, fontSize: 13, color: '#e8a3c4', textAlign: 'center', marginTop: 14 },
   buyLegal: { fontFamily: fonts.sans, fontSize: 10.5, color: 'rgba(245,239,227,0.4)', textAlign: 'center', marginTop: 12, lineHeight: 15 },
-  sub: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.6)', marginTop: 10, lineHeight: 20 },
-  waitingNote: { fontFamily: fonts.sansSemibold, fontSize: 12.5, color: '#e8a3c4', marginTop: 8, lineHeight: 18 },
-  grid: { flexDirection: 'row', gap: 12, marginTop: 24 },
-  card: { flex: 1, backgroundColor: 'rgba(245,239,227,0.05)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 18, padding: 14, alignItems: 'center' },
-  cardLocked: { opacity: 0.75 },
-  thumb: { width: '100%', height: 130, borderRadius: 14, backgroundColor: 'rgba(245,239,227,0.06)', overflow: 'hidden', marginBottom: 10 },
-  thumbImg: { width: '100%', height: '100%' },
-  lockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(10,7,4,0.5)', alignItems: 'center', justifyContent: 'center' },
-  lockEmoji: { fontSize: 26 },
-  cardName: { fontFamily: fonts.sansSemibold, fontSize: 15, color: '#f5efe3', textAlign: 'center' },
-  cardBlurb: { fontFamily: fonts.sans, fontSize: 11.5, color: 'rgba(245,239,227,0.55)', textAlign: 'center', marginTop: 4, lineHeight: 16, minHeight: 32 },
-  previewLink: { marginTop: 10, alignSelf: 'stretch', alignItems: 'center', paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(232,163,196,0.5)' },
-  previewLinkText: { fontFamily: fonts.sansSemibold, fontSize: 12.5, color: '#e8a3c4' },
-  pill: { marginTop: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, alignSelf: 'stretch', alignItems: 'center' },
-  pillSend: { backgroundColor: '#e8a3c4' },
-  pillOff: { backgroundColor: 'rgba(245,239,227,0.10)' },
-  pillText: { fontFamily: fonts.sansSemibold, fontSize: 12.5, color: 'rgba(245,239,227,0.7)' },
-  sendRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  sendLabel: { fontFamily: fonts.sansSemibold, fontSize: 12.5, color: '#241811' },
-  coinMini: { width: 16, height: 16 },
+  memberCard: { alignSelf: 'stretch', marginTop: 18, padding: 16, borderRadius: 18, backgroundColor: 'rgba(232,163,196,0.12)', borderWidth: 1, borderColor: 'rgba(232,163,196,0.5)' },
+  memberTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  memberTitle: { fontFamily: fonts.serifSemibold, fontSize: 18, color: '#f5efe3' },
+  memberPrice: { fontFamily: fonts.sansBold, fontSize: 15, color: '#e8a3c4' },
+  memberSub: { fontFamily: fonts.sans, fontSize: 12.5, color: 'rgba(245,239,227,0.7)', marginTop: 5, lineHeight: 18 },
+  memberBtn: { marginTop: 12, height: 44, borderRadius: 999, backgroundColor: '#e8a3c4', alignItems: 'center', justifyContent: 'center' },
+  memberBtnTxt: { fontFamily: fonts.sansBold, fontSize: 14.5, color: '#241811' },
+  memberBtnActive: { marginTop: 12, height: 44, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(232,163,196,0.6)', alignItems: 'center', justifyContent: 'center' },
+  memberBtnActiveTxt: { fontFamily: fonts.sansSemibold, fontSize: 14, color: '#e8a3c4' },
+  topUpLabel: { alignSelf: 'flex-start', fontFamily: fonts.sansSemibold, fontSize: 12, color: 'rgba(245,239,227,0.5)', letterSpacing: 0.5, textTransform: 'uppercase', marginTop: 20, marginBottom: 2 },
+  restoreLink: { fontFamily: fonts.sansSemibold, fontSize: 13, color: 'rgba(245,239,227,0.7)', textAlign: 'center' },
+  legalLinks: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 8 },
+  legalLink: { fontFamily: fonts.sansSemibold, fontSize: 11, color: 'rgba(245,239,227,0.6)', textDecorationLine: 'underline' },
+  legalDot: { fontFamily: fonts.sans, fontSize: 11, color: 'rgba(245,239,227,0.4)' },
   backdrop: { flex: 1, backgroundColor: 'rgba(10,7,4,0.85)', alignItems: 'center', justifyContent: 'center', padding: 30 },
   sheet: { width: '100%', maxWidth: 340, backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, padding: 22, alignItems: 'center' },
   sheetThumb: { width: 96, height: 96, borderRadius: 20, marginBottom: 14, backgroundColor: 'rgba(245,239,227,0.06)' },

@@ -99,8 +99,8 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   // no more than once every 48h.
   useEffect(() => {
     const paired = s.keepers.length >= 2;
-    const unlocked = (s.bestStreak ?? 0) >= 10;
-    if (paired && unlocked && Date.now() - (s.giftHintAt || 0) > HINT_INTERVAL) {
+    // gifting unlocks on pairing (no streak) - nudge paired users toward it
+    if (paired && Date.now() - (s.giftHintAt || 0) > HINT_INTERVAL) {
       setHint(true);
       const t = setTimeout(() => { setHint(false); useBixi.getState().markGiftHintShown(); }, 8000);
       return () => clearTimeout(t);
