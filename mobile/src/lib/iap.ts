@@ -22,11 +22,21 @@ export const COIN_PACKS: Record<string, number> = {
 };
 const COIN_IDS = Object.keys(COIN_PACKS);
 
-/** the monthly coin membership: an auto-renewable subscription that drops coins
- * every month. Coins are credited server-side by the webhook on INITIAL_PURCHASE
- * and each RENEWAL (same coin_products catalog). */
-export const MEMBERSHIP_ID = 'world.bixi.coins.monthly';
-export const MEMBERSHIP_COINS = 700;
+/** the monthly coin memberships: auto-renewable subscriptions that drop coins every
+ * month. Each tier gives MORE coins than the same-priced one-time pack. Coins are
+ * credited server-side by the webhook on INITIAL_PURCHASE and each RENEWAL (same
+ * coin_products catalog). `oneTimeCoins` is the same-price consumable pack - the UI
+ * strikes its gift count through so the monthly value pops. */
+export const MEMBERSHIP_TIERS: { productId: string; coins: number; oneTimeCoins: number }[] = [
+  { productId: 'world.bixi.coins.monthly.200',  coins: 200,  oneTimeCoins: 100 },
+  { productId: 'world.bixi.coins.monthly.400',  coins: 400,  oneTimeCoins: 300 },
+  { productId: 'world.bixi.coins.monthly.1200', coins: 1200, oneTimeCoins: 700 },
+];
+const MEMBERSHIP_IDS = MEMBERSHIP_TIERS.map((t) => t.productId);
+/** subscription product id → coins granted (mirror of server-side coin_products) */
+export const MEMBERSHIP_COINS: Record<string, number> = Object.fromEntries(
+  MEMBERSHIP_TIERS.map((t) => [t.productId, t.coins]),
+);
 
 let configured = false;
 
@@ -101,36 +111,44 @@ export async function getCoinPacks(): Promise<CoinPack[]> {
 export type Membership = {
   productId: string;
   coins: number;
-  priceString: string;   // localized, e.g. "$9.99"
+  oneTimeCoins: number;    // same-price one-time pack, for the struck-through comparison
+  priceString: string;     // localized, e.g. "$9.99"
   product: PurchasesStoreProduct;
 };
 
-/** the monthly coin membership product (or null if IAP/product unavailable). */
-export async function getMembership(): Promise<Membership | null> {
-  if (!configured) return null;
+/** the monthly membership tiers, small → large. Empty if IAP/products unavailable. */
+export async function getMemberships(): Promise<Membership[]> {
+  if (!configured) return [];
   try {
-    const products = await Purchases.getProducts([MEMBERSHIP_ID], PRODUCT_CATEGORY.SUBSCRIPTION);
-    const p = products.find((x) => x.identifier === MEMBERSHIP_ID);
-    if (!p) return null;
-    return {
-      productId: p.identifier,
-      coins: MEMBERSHIP_COINS,
-      priceString: p.priceString || (p.price != null ? `${p.currencyCode ?? ''} ${p.price}`.trim() : ''),
-      product: p,
-    };
+    const products = await Purchases.getProducts(MEMBERSHIP_IDS, PRODUCT_CATEGORY.SUBSCRIPTION);
+    const byId = new Map(products.map((p) => [p.identifier, p]));
+    return MEMBERSHIP_TIERS
+      .map((t) => {
+        const p = byId.get(t.productId);
+        if (!p) return null;
+        return {
+          productId: t.productId,
+          coins: t.coins,
+          oneTimeCoins: t.oneTimeCoins,
+          priceString: p.priceString || (p.price != null ? `${p.currencyCode ?? ''} ${p.price}`.trim() : ''),
+          product: p,
+        } as Membership;
+      })
+      .filter((m): m is Membership => m !== null);
   } catch {
-    return null;
+    return [];
   }
 }
 
-/** is the current user an active member? (used to show Subscribe vs Manage). */
-export async function isSubscribed(): Promise<boolean> {
-  if (!configured) return false;
+/** the active membership tier's product id, or null (drives Subscribe vs Manage). */
+export async function getActiveMembership(): Promise<string | null> {
+  if (!configured) return null;
   try {
     const info = await Purchases.getCustomerInfo();
-    return info.activeSubscriptions?.includes(MEMBERSHIP_ID) ?? false;
+    const active = info.activeSubscriptions ?? [];
+    return MEMBERSHIP_IDS.find((id) => active.includes(id)) ?? null;
   } catch {
-    return false;
+    return null;
   }
 }
 

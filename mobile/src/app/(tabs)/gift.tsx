@@ -10,7 +10,7 @@ import { useBixi } from '@/game/store';
 import type { BixiStyle } from '@/game/types';
 import { giftState, sendGift, type GiftKind } from '@/lib/api';
 import { IS_ONLINE, PRIVACY_URL, TERMS_URL } from '@/lib/config';
-import { buyCoins, buyMembership, getCoinPacks, getMembership, isSubscribed, restorePurchases, type CoinPack, type Membership } from '@/lib/iap';
+import { buyCoins, buyMembership, getActiveMembership, getCoinPacks, getMemberships, restorePurchases, type CoinPack, type Membership } from '@/lib/iap';
 import { useAuth } from '@/lib/session';
 import { fonts } from '@/theme/typography';
 
@@ -91,25 +91,25 @@ export default function Gift() {
   const [preview, setPreview] = useState<GiftKind | null>(null);
   const [confirm, setConfirm] = useState<GiftDef | null>(null);
   const [sent, setSent] = useState<{ img: number; line: string } | null>(null);
-  // buy-coins sheet
+  // buy-coins sheet (two tabs: monthly memberships vs one-time packs)
   const [buyOpen, setBuyOpen] = useState(false);
+  const [buyTab, setBuyTab] = useState<'monthly' | 'onetime'>('monthly');
   const [packs, setPacks] = useState<CoinPack[]>([]);
-  const [loadingPacks, setLoadingPacks] = useState(false);
-  const [buyingId, setBuyingId] = useState<string | null>(null);
+  const [memberships, setMemberships] = useState<Membership[]>([]);
+  const [loadingStore, setLoadingStore] = useState(false);
+  const [purchasingId, setPurchasingId] = useState<string | null>(null); // pack OR sub product id
+  const [activeMembership, setActiveMembership] = useState<string | null>(null);
   const [buyNote, setBuyNote] = useState<string | null>(null);
-  // monthly membership (auto-renewing coin drop)
-  const [membership, setMembership] = useState<Membership | null>(null);
-  const [subscribed, setSubscribed] = useState(false);
-  const [subBusy, setSubBusy] = useState(false);
 
-  // load the packs + membership + current status whenever the sheet opens
+  // load memberships + packs + active status whenever the sheet opens
   useEffect(() => {
     if (!buyOpen) return;
     let alive = true;
-    setLoadingPacks(true);
-    getCoinPacks().then((p) => { if (alive) { setPacks(p); setLoadingPacks(false); } });
-    getMembership().then((m) => { if (alive) setMembership(m); });
-    isSubscribed().then((v) => { if (alive) setSubscribed(v); });
+    setLoadingStore(true);
+    Promise.all([getMemberships(), getCoinPacks(), getActiveMembership()]).then(([m, p, a]) => {
+      if (!alive) return;
+      setMemberships(m); setPacks(p); setActiveMembership(a); setLoadingStore(false);
+    });
     return () => { alive = false; };
   }, [buyOpen]);
 
@@ -117,7 +117,7 @@ export default function Gift() {
   // can't buy; they get the invite prompt instead.
   const openBuy = () => {
     if (s.keepers.length < 2) { Alert.alert('Invite your person', 'Invite your co-parent to unlock gifting.'); return; }
-    setBuyNote(null); setBuyOpen(true);
+    setBuyNote(null); setBuyTab('monthly'); setBuyOpen(true);
   };
 
   // coins are credited server-side by the RevenueCat webhook - poll the wallet a
@@ -135,47 +135,46 @@ export default function Gift() {
     return false;
   };
 
+  // capture the true pre-purchase balance (fresh, not a stale render value) so the
+  // "coins landed" check can't false-negative on the shared wallet.
+  const freshBalance = async (): Promise<number> => {
+    if (!s.pairId) return s.walletCoins;
+    try { const g0 = await giftState(s.pairId); useBixi.setState({ walletCoins: g0.coins }); return g0.coins; } catch { return s.walletCoins; }
+  };
+
   const doBuy = async (pack: CoinPack) => {
-    if (buyingId) return;
-    setBuyingId(pack.productId);
+    if (purchasingId) return;
+    setPurchasingId(pack.productId);
     setBuyNote(null);
-    // capture the true pre-purchase balance (fresh, not a stale render value) so the
-    // "coins landed" check can't false-negative on the shared wallet.
-    let base = s.walletCoins;
-    if (s.pairId) {
-      try { const g0 = await giftState(s.pairId); base = g0.coins; useBixi.setState({ walletCoins: g0.coins }); } catch { /* keep render value */ }
-    }
+    const base = await freshBalance();
     const res = await buyCoins(pack.product, useAuth.getState().userId);
-    if (res === 'cancelled') { setBuyingId(null); return; }
-    if (res === 'error') { setBuyingId(null); setBuyNote('Something went wrong. You were not charged.'); return; }
+    if (res === 'cancelled') { setPurchasingId(null); return; }
+    if (res === 'error') { setPurchasingId(null); setBuyNote('Something went wrong. You were not charged.'); return; }
     setBuyNote('Purchase complete. Adding your coins…');
     const landed = await refreshWallet(base);
-    setBuyingId(null);
+    setPurchasingId(null);
     setBuyNote(landed ? `${pack.coins} coins added! 🎉` : 'Purchase complete. Your coins will appear in a moment.');
   };
 
-  const doSubscribe = async () => {
-    if (!membership || subBusy) return;
-    setSubBusy(true);
+  const doSubscribe = async (tier: Membership) => {
+    if (purchasingId) return;
+    setPurchasingId(tier.productId);
     setBuyNote(null);
-    let base = s.walletCoins;
-    if (s.pairId) {
-      try { const g0 = await giftState(s.pairId); base = g0.coins; useBixi.setState({ walletCoins: g0.coins }); } catch { /* keep render value */ }
-    }
-    const res = await buyMembership(membership.product, useAuth.getState().userId);
-    if (res === 'cancelled') { setSubBusy(false); return; }
-    if (res === 'error') { setSubBusy(false); setBuyNote('Something went wrong. You were not charged.'); return; }
-    setSubscribed(true);
+    const base = await freshBalance();
+    const res = await buyMembership(tier.product, useAuth.getState().userId);
+    if (res === 'cancelled') { setPurchasingId(null); return; }
+    if (res === 'error') { setPurchasingId(null); setBuyNote('Something went wrong. You were not charged.'); return; }
+    setActiveMembership(tier.productId);
     setBuyNote('Membership active. Adding your coins…');
     const landed = await refreshWallet(base);
-    setSubBusy(false);
-    setBuyNote(landed ? `${membership.coins} coins added! Renews monthly.` : 'Membership active. Your coins will appear in a moment.');
+    setPurchasingId(null);
+    setBuyNote(landed ? `${tier.coins} coins added! Renews monthly.` : 'Membership active. Your coins will appear in a moment.');
   };
 
   const doRestore = async () => {
     setBuyNote('Restoring…');
     const ok = await restorePurchases();
-    setSubscribed(ok);
+    setActiveMembership(await getActiveMembership());
     setBuyNote(ok ? 'Purchases restored.' : 'No active membership to restore.');
   };
 
@@ -384,48 +383,81 @@ export default function Gift() {
             <Text style={styles.sheetTitle}>Get Bixi coins</Text>
             <Text style={styles.sheetBody}>Coins are shared with {partnerName}. Either of you can spend them.</Text>
 
-            {/* monthly membership - auto-renewing coin drop */}
-            {membership && (
-              <View style={styles.memberCard}>
-                <View style={styles.memberTop}>
-                  <Text style={styles.memberTitle}>Bixi Membership</Text>
-                  <Text style={styles.memberPrice}>{membership.priceString}/mo</Text>
-                </View>
-                <Text style={styles.memberSub}>{membership.coins} coins every month, automatically. Cancel anytime.</Text>
-                {subscribed ? (
-                  <Pressable style={styles.memberBtnActive} onPress={manageSubscription}>
-                    <Text style={styles.memberBtnActiveTxt}>Active · Manage</Text>
-                  </Pressable>
-                ) : (
-                  <Pressable style={styles.memberBtn} disabled={subBusy} onPress={() => void doSubscribe()}>
-                    {subBusy ? <ActivityIndicator color="#241811" /> : <Text style={styles.memberBtnTxt}>Subscribe · {membership.priceString}/mo</Text>}
-                  </Pressable>
-                )}
-              </View>
-            )}
+            {/* Monthly | One-time tabs */}
+            <View style={styles.tabRow}>
+              <Pressable style={[styles.tab, buyTab === 'monthly' && styles.tabOn]} onPress={() => setBuyTab('monthly')}>
+                <Text style={[styles.tabTxt, buyTab === 'monthly' && styles.tabTxtOn]}>Monthly</Text>
+                <View style={styles.tabBadge}><Text style={styles.tabBadgeTxt}>MORE COINS</Text></View>
+              </Pressable>
+              <Pressable style={[styles.tab, buyTab === 'onetime' && styles.tabOn]} onPress={() => setBuyTab('onetime')}>
+                <Text style={[styles.tabTxt, buyTab === 'onetime' && styles.tabTxtOn]}>One-time</Text>
+              </Pressable>
+            </View>
 
-            <Text style={styles.topUpLabel}>{membership ? 'Or top up any time' : 'Coin packs'}</Text>
-
-            {loadingPacks ? (
+            {loadingStore ? (
               <ActivityIndicator color="#e8a3c4" style={{ marginVertical: 26 }} />
-            ) : packs.length === 0 ? (
-              <Text style={styles.buyEmpty}>Coin packs aren’t available right now. Please try again in a moment.</Text>
+            ) : buyTab === 'monthly' ? (
+              memberships.length === 0 ? (
+                <Text style={styles.buyEmpty}>Memberships aren’t available right now. Please try again in a moment.</Text>
+              ) : (
+                <View style={styles.packList}>
+                  {memberships.map((m, i) => {
+                    const gifts = Math.floor(m.coins / GIFT_COST);
+                    const oneTimeGifts = Math.floor(m.oneTimeCoins / GIFT_COST);
+                    const active = activeMembership === m.productId;
+                    const best = i === memberships.length - 1;
+                    return (
+                      <View key={m.productId} style={[styles.subCard, best && styles.subCardBest]}>
+                        {best && <View style={styles.bestRibbon}><Text style={styles.bestRibbonTxt}>BEST VALUE</Text></View>}
+                        <View style={styles.subTop}>
+                          <View style={styles.subLeft}>
+                            <Image source={COIN} style={styles.packCoin} />
+                            <Text style={styles.subCoins}>{m.coins}</Text>
+                            <Text style={styles.subPerMo}>coins / mo</Text>
+                          </View>
+                          <Text style={styles.subPrice}>{m.priceString}<Text style={styles.subPriceMo}>/mo</Text></Text>
+                        </View>
+                        <View style={styles.giftCompare}>
+                          <Text style={styles.giftStrike}>{oneTimeGifts} gifts</Text>
+                          <Text style={styles.giftArrow}>→</Text>
+                          <Text style={styles.giftBig}>🎁 {gifts} gifts</Text>
+                        </View>
+                        {active ? (
+                          <Pressable style={styles.memberBtnActive} onPress={manageSubscription}>
+                            <Text style={styles.memberBtnActiveTxt}>Active · Manage</Text>
+                          </Pressable>
+                        ) : (
+                          <Pressable style={styles.memberBtn} disabled={!!purchasingId} onPress={() => void doSubscribe(m)}>
+                            {purchasingId === m.productId ? <ActivityIndicator color="#241811" /> : <Text style={styles.memberBtnTxt}>Subscribe · {m.priceString}/mo</Text>}
+                          </Pressable>
+                        )}
+                      </View>
+                    );
+                  })}
+                  <Text style={styles.tabHint}>Same price as a one-time pack, but more coins every month.</Text>
+                </View>
+              )
             ) : (
-              <View style={styles.packList}>
-                {packs.map((p) => (
-                  <Pressable key={p.productId} onPress={() => void doBuy(p)} disabled={!!buyingId}
-                    style={[styles.packRow, buyingId === p.productId && styles.packRowBusy]}>
-                    <View style={styles.packLeft}>
-                      <Image source={COIN} style={styles.packCoin} />
-                      <Text style={styles.packCoins}>{p.coins}</Text>
-                      <Text style={styles.packGifts}>· {Math.floor(p.coins / GIFT_COST)} gifts</Text>
-                    </View>
-                    {buyingId === p.productId
-                      ? <ActivityIndicator color="#241811" />
-                      : <View style={styles.packPrice}><Text style={styles.packPriceTxt}>{p.priceString || 'Buy'}</Text></View>}
-                  </Pressable>
-                ))}
-              </View>
+              packs.length === 0 ? (
+                <Text style={styles.buyEmpty}>Coin packs aren’t available right now. Please try again in a moment.</Text>
+              ) : (
+                <View style={styles.packList}>
+                  {packs.map((p) => (
+                    <Pressable key={p.productId} onPress={() => void doBuy(p)} disabled={!!purchasingId}
+                      style={[styles.packRow, purchasingId === p.productId && styles.packRowBusy]}>
+                      <View style={styles.packLeft}>
+                        <Image source={COIN} style={styles.packCoin} />
+                        <Text style={styles.packCoins}>{p.coins}</Text>
+                        <Text style={styles.packGifts}>· {Math.floor(p.coins / GIFT_COST)} gifts</Text>
+                      </View>
+                      {purchasingId === p.productId
+                        ? <ActivityIndicator color="#241811" />
+                        : <View style={styles.packPrice}><Text style={styles.packPriceTxt}>{p.priceString || 'Buy'}</Text></View>}
+                    </Pressable>
+                  ))}
+                  <Text style={styles.tabHint}>Pay once. Coins never expire.</Text>
+                </View>
+              )
             )}
 
             {buyNote && <Text style={styles.buyNote}>{buyNote}</Text>}
@@ -437,8 +469,8 @@ export default function Gift() {
               <Text style={styles.restoreLink}>Restore purchases</Text>
             </Pressable>
             <Text style={styles.buyLegal}>
-              {membership
-                ? `Membership auto-renews at ${membership.priceString}/mo until cancelled in Settings. Charged to your Apple ID. Coins are non-refundable and have no cash value.`
+              {buyTab === 'monthly'
+                ? 'Monthly memberships auto-renew until cancelled in Settings. Charged to your Apple ID. Coins are non-refundable and have no cash value.'
                 : 'Charged to your Apple ID. Coins are non-refundable and have no cash value.'}
             </Text>
             <View style={styles.legalLinks}>
@@ -527,6 +559,32 @@ const styles = StyleSheet.create({
   memberBtnTxt: { fontFamily: fonts.sansBold, fontSize: 14.5, color: '#241811' },
   memberBtnActive: { marginTop: 12, height: 44, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(232,163,196,0.6)', alignItems: 'center', justifyContent: 'center' },
   memberBtnActiveTxt: { fontFamily: fonts.sansSemibold, fontSize: 14, color: '#e8a3c4' },
+
+  // Monthly | One-time tabs
+  tabRow: { flexDirection: 'row', alignSelf: 'stretch', gap: 8, marginTop: 18, marginBottom: 6 },
+  tab: { flex: 1, height: 44, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  tabOn: { backgroundColor: 'rgba(232,163,196,0.16)', borderColor: '#e8a3c4' },
+  tabTxt: { fontFamily: fonts.sansBold, fontSize: 14, color: 'rgba(245,239,227,0.6)' },
+  tabTxtOn: { color: '#f5efe3' },
+  tabBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: '#e8a3c4' },
+  tabBadgeTxt: { fontFamily: fonts.sansBold, fontSize: 8.5, letterSpacing: 0.4, color: '#241811' },
+  tabHint: { fontFamily: fonts.sans, fontSize: 11.5, color: 'rgba(245,239,227,0.5)', textAlign: 'center', marginTop: 4 },
+
+  // monthly tier card
+  subCard: { alignSelf: 'stretch', padding: 14, borderRadius: 18, backgroundColor: 'rgba(232,163,196,0.10)', borderWidth: 1, borderColor: 'rgba(232,163,196,0.35)' },
+  subCardBest: { borderColor: '#e8a3c4', backgroundColor: 'rgba(232,163,196,0.16)' },
+  bestRibbon: { position: 'absolute', top: -9, right: 14, backgroundColor: '#e8a3c4', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
+  bestRibbonTxt: { fontFamily: fonts.sansBold, fontSize: 9.5, letterSpacing: 0.5, color: '#241811' },
+  subTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  subLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  subCoins: { fontFamily: fonts.sansBold, fontSize: 20, color: '#f5efe3' },
+  subPerMo: { fontFamily: fonts.sans, fontSize: 12.5, color: 'rgba(245,239,227,0.55)' },
+  subPrice: { fontFamily: fonts.sansBold, fontSize: 16, color: '#e8a3c4' },
+  subPriceMo: { fontFamily: fonts.sans, fontSize: 11.5, color: 'rgba(232,163,196,0.7)' },
+  giftCompare: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  giftStrike: { fontFamily: fonts.sansSemibold, fontSize: 13, color: 'rgba(245,239,227,0.45)', textDecorationLine: 'line-through' },
+  giftArrow: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.5)' },
+  giftBig: { fontFamily: fonts.sansBold, fontSize: 15, color: '#8fcf9a' },
   topUpLabel: { alignSelf: 'flex-start', fontFamily: fonts.sansSemibold, fontSize: 12, color: 'rgba(245,239,227,0.5)', letterSpacing: 0.5, textTransform: 'uppercase', marginTop: 20, marginBottom: 2 },
   restoreLink: { fontFamily: fonts.sansSemibold, fontSize: 13, color: 'rgba(245,239,227,0.7)', textAlign: 'center' },
   legalLinks: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 8 },
