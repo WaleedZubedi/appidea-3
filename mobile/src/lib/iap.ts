@@ -29,7 +29,7 @@ const COIN_IDS = Object.keys(COIN_PACKS);
  * strikes its gift count through so the monthly value pops. */
 export const MEMBERSHIP_TIERS: { productId: string; coins: number; oneTimeCoins: number }[] = [
   { productId: 'world.bixi.coins.monthly.200',  coins: 200,  oneTimeCoins: 100 },
-  { productId: 'world.bixi.coins.monthly.400',  coins: 400,  oneTimeCoins: 300 },
+  { productId: 'world.bixi.coins.monthly.400b', coins: 400,  oneTimeCoins: 300 },
   { productId: 'world.bixi.coins.monthly.1200', coins: 1200, oneTimeCoins: 700 },
 ];
 const MEMBERSHIP_IDS = MEMBERSHIP_TIERS.map((t) => t.productId);

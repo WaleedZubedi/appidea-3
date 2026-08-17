@@ -2,7 +2,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -378,7 +378,8 @@ export default function Gift() {
       {/* Buy coins */}
       <Modal visible={buyOpen} transparent animationType="fade" onRequestClose={() => setBuyOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setBuyOpen(false)}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
+          <Pressable style={styles.buySheet} onPress={() => {}}>
+            <ScrollView contentContainerStyle={styles.buySheetContent} showsVerticalScrollIndicator={false} bounces={false}>
             <Image source={COIN} style={styles.buyCoinIcon} />
             <Text style={styles.sheetTitle}>Get Bixi coins</Text>
             <Text style={styles.sheetBody}>Coins are shared with {partnerName}. Either of you can spend them.</Text>
@@ -478,6 +479,7 @@ export default function Gift() {
               <Text style={styles.legalDot}>·</Text>
               <Text style={styles.legalLink} onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
             </View>
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -592,6 +594,9 @@ const styles = StyleSheet.create({
   legalDot: { fontFamily: fonts.sans, fontSize: 11, color: 'rgba(245,239,227,0.4)' },
   backdrop: { flex: 1, backgroundColor: 'rgba(10,7,4,0.85)', alignItems: 'center', justifyContent: 'center', padding: 30 },
   sheet: { width: '100%', maxWidth: 340, backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, padding: 22, alignItems: 'center' },
+  // buy sheet: capped height + scrolls so 3 tiers never run off-screen
+  buySheet: { width: '100%', maxWidth: 340, maxHeight: '88%', backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, overflow: 'hidden' },
+  buySheetContent: { alignItems: 'center', padding: 22 },
   sheetThumb: { width: 96, height: 96, borderRadius: 20, marginBottom: 14, backgroundColor: 'rgba(245,239,227,0.06)' },
   sheetTitle: { fontFamily: fonts.serif, fontSize: 20, color: '#f5efe3', textAlign: 'center' },
   sheetBody: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.65)', textAlign: 'center', marginTop: 8, lineHeight: 20 },
