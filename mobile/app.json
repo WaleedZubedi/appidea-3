@@ -8,6 +8,12 @@
     "scheme": "bixi",
     "userInterfaceStyle": "light",
     "backgroundColor": "#f6f2ea",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/09adf238-2cb7-4bd4-a320-9317977ae5ca"
+    },
     "ios": {
       "bundleIdentifier": "world.bixi.app",
       "supportsTablet": false,
