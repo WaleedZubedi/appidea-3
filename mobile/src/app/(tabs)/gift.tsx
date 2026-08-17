@@ -379,7 +379,7 @@ export default function Gift() {
       <Modal visible={buyOpen} transparent animationType="fade" onRequestClose={() => setBuyOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setBuyOpen(false)}>
           <Pressable style={styles.buySheet} onPress={() => {}}>
-            <ScrollView contentContainerStyle={styles.buySheetContent} showsVerticalScrollIndicator={false} bounces={false}>
+            <ScrollView style={styles.buyScroll} contentContainerStyle={styles.buySheetContent} showsVerticalScrollIndicator={false} bounces={false}>
             <Image source={COIN} style={styles.buyCoinIcon} />
             <Text style={styles.sheetTitle}>Get Bixi coins</Text>
             <Text style={styles.sheetBody}>Coins are shared with {partnerName}. Either of you can spend them.</Text>
@@ -461,9 +461,13 @@ export default function Gift() {
               )
             )}
 
+            </ScrollView>
+
+            {/* pinned legal footer - auto-renew disclosure + Terms/Privacy always visible (App Store 3.1.2) */}
+            <View style={styles.buyFooter}>
             {buyNote && <Text style={styles.buyNote}>{buyNote}</Text>}
 
-            <Pressable style={[styles.sheetBtn, styles.sheetBtnGhost, { flex: 0, alignSelf: 'stretch', marginTop: 16 }]} onPress={() => setBuyOpen(false)}>
+            <Pressable style={[styles.sheetBtn, styles.sheetBtnGhost, { flex: 0, alignSelf: 'stretch', marginTop: 0 }]} onPress={() => setBuyOpen(false)}>
               <Text style={styles.sheetBtnGhostText}>{buyNote?.includes('added') || buyNote?.includes('restored') ? 'Done' : 'Close'}</Text>
             </Pressable>
             <Pressable onPress={() => void doRestore()} hitSlop={8} style={{ marginTop: 12 }}>
@@ -479,7 +483,7 @@ export default function Gift() {
               <Text style={styles.legalDot}>·</Text>
               <Text style={styles.legalLink} onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
             </View>
-            </ScrollView>
+            </View>
           </Pressable>
         </Pressable>
       </Modal>
@@ -596,7 +600,9 @@ const styles = StyleSheet.create({
   sheet: { width: '100%', maxWidth: 340, backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, padding: 22, alignItems: 'center' },
   // buy sheet: capped height + scrolls so 3 tiers never run off-screen
   buySheet: { width: '100%', maxWidth: 340, maxHeight: '88%', backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, overflow: 'hidden' },
-  buySheetContent: { alignItems: 'center', padding: 22 },
+  buyScroll: { alignSelf: 'stretch', flexShrink: 1 },
+  buySheetContent: { alignItems: 'center', paddingHorizontal: 22, paddingTop: 22, paddingBottom: 14 },
+  buyFooter: { alignSelf: 'stretch', alignItems: 'center', paddingHorizontal: 22, paddingTop: 14, paddingBottom: 18, borderTopWidth: 1, borderTopColor: 'rgba(245,239,227,0.1)' },
   sheetThumb: { width: 96, height: 96, borderRadius: 20, marginBottom: 14, backgroundColor: 'rgba(245,239,227,0.06)' },
   sheetTitle: { fontFamily: fonts.serif, fontSize: 20, color: '#f5efe3', textAlign: 'center' },
   sheetBody: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.65)', textAlign: 'center', marginTop: 8, lineHeight: 20 },
