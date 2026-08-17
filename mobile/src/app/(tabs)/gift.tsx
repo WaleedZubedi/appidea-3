@@ -377,8 +377,9 @@ export default function Gift() {
 
       {/* Buy coins */}
       <Modal visible={buyOpen} transparent animationType="fade" onRequestClose={() => setBuyOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setBuyOpen(false)}>
-          <Pressable style={styles.buySheet} onPress={() => {}}>
+        <View style={styles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setBuyOpen(false)} />
+          <View style={styles.buySheet}>
             <ScrollView style={styles.buyScroll} contentContainerStyle={styles.buySheetContent} showsVerticalScrollIndicator indicatorStyle="white">
             <Image source={COIN} style={styles.buyCoinIcon} />
             <Text style={styles.sheetTitle}>Get Bixi coins</Text>
@@ -485,8 +486,8 @@ export default function Gift() {
               <Text style={styles.legalLink} onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
             </View>
             </View>
-          </Pressable>
-        </Pressable>
+          </View>
+        </View>
       </Modal>
     </View>
   );
