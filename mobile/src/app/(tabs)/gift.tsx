@@ -379,7 +379,7 @@ export default function Gift() {
       <Modal visible={buyOpen} transparent animationType="fade" onRequestClose={() => setBuyOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setBuyOpen(false)}>
           <Pressable style={styles.buySheet} onPress={() => {}}>
-            <ScrollView style={styles.buyScroll} contentContainerStyle={styles.buySheetContent} showsVerticalScrollIndicator={false} bounces={false}>
+            <ScrollView style={styles.buyScroll} contentContainerStyle={styles.buySheetContent} showsVerticalScrollIndicator indicatorStyle="white">
             <Image source={COIN} style={styles.buyCoinIcon} />
             <Text style={styles.sheetTitle}>Get Bixi coins</Text>
             <Text style={styles.sheetBody}>Coins are shared with {partnerName}. Either of you can spend them.</Text>
@@ -465,6 +465,7 @@ export default function Gift() {
 
             {/* pinned legal footer - auto-renew disclosure + Terms/Privacy always visible (App Store 3.1.2) */}
             <View style={styles.buyFooter}>
+            <LinearGradient colors={['rgba(32,22,12,0)', '#20160c']} pointerEvents="none" style={styles.footerFade} />
             {buyNote && <Text style={styles.buyNote}>{buyNote}</Text>}
 
             <Pressable style={[styles.sheetBtn, styles.sheetBtnGhost, { flex: 0, alignSelf: 'stretch', marginTop: 0 }]} onPress={() => setBuyOpen(false)}>
@@ -603,6 +604,7 @@ const styles = StyleSheet.create({
   buyScroll: { alignSelf: 'stretch', flexShrink: 1 },
   buySheetContent: { alignItems: 'center', paddingHorizontal: 22, paddingTop: 22, paddingBottom: 14 },
   buyFooter: { alignSelf: 'stretch', alignItems: 'center', paddingHorizontal: 22, paddingTop: 14, paddingBottom: 18, borderTopWidth: 1, borderTopColor: 'rgba(245,239,227,0.1)' },
+  footerFade: { position: 'absolute', top: -22, left: 0, right: 0, height: 22 },
   sheetThumb: { width: 96, height: 96, borderRadius: 20, marginBottom: 14, backgroundColor: 'rgba(245,239,227,0.06)' },
   sheetTitle: { fontFamily: fonts.serif, fontSize: 20, color: '#f5efe3', textAlign: 'center' },
   sheetBody: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.65)', textAlign: 'center', marginTop: 8, lineHeight: 20 },
