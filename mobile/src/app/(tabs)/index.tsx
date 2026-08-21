@@ -624,7 +624,6 @@ export default function Home() {
   }, [s._hydrated]);
 
   const [replyKind, setReplyKind] = useState<GiftKind | null>(null);
-  const [homeSent, setHomeSent] = useState<string | null>(null);
   const [notifPrompt, setNotifPrompt] = useState(false);
 
   // after each cinematic finishes: if more gifts are queued, play the next one;
@@ -644,10 +643,6 @@ export default function Home() {
     try {
       const r = await sendGift(s.pairId, kind);
       useBixi.setState({ walletCoins: r.coins, freeGiftsUsed: [...new Set([...s.freeGiftsUsed, kind])], giftSentPending: true });
-      const bx = s.bixiName || 'Bixi';
-      setHomeSent(kind === 'flower'
-        ? `${bx} is off to give ${partnerLabel} a flower 🌸`
-        : `${myName} & ${partnerLabel}’s hug is on its way - ${partnerLabel} will feel it when they open the app 🤗`);
     } catch (e: any) {
       const msg = String(e?.message ?? e);
       if (msg.includes('insufficient_coins')) Alert.alert('Out of coins', 'You need 5 coins. Get more in the Wardrobe.');
@@ -850,31 +845,18 @@ export default function Home() {
         </Pressable>
       </Modal>
 
-      {/* sent one back → confirmation with hint */}
-      <Modal visible={!!homeSent} transparent animationType="fade" onRequestClose={() => setHomeSent(null)}>
-        <Pressable style={styles.giftBackdrop} onPress={() => setHomeSent(null)}>
-          <Pressable style={styles.giftSheet} onPress={() => {}}>
-            <Text style={styles.giftSentLine}>{homeSent}</Text>
-            <Text style={styles.giftSheetHint}>{partnerLabel} will see it the next time they open {s.bixiName || 'Bixi'}. 🌱</Text>
-            <Pressable style={[styles.giftBtn, styles.giftBtnPrimary, { flex: 0, alignSelf: 'stretch', marginTop: 18 }]} onPress={() => setHomeSent(null)}>
-              <Text style={styles.giftBtnPrimaryText}>Done</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
       {/* turn on notifications - custom modal */}
       <Modal visible={notifPrompt} transparent animationType="fade" onRequestClose={() => setNotifPrompt(false)}>
         <Pressable style={styles.giftBackdrop} onPress={() => setNotifPrompt(false)}>
           <Pressable style={styles.giftSheet} onPress={() => {}}>
-            <Text style={styles.giftSheetTitle}>Never let {s.bixiName} down 🌱</Text>
-            <Text style={styles.giftSheetBody}>We’ll only nudge you when {s.bixiName} needs care or starts to miss you - nothing else, ever.</Text>
+            <Text style={styles.giftSheetTitle}>Turn on notifications 🌱</Text>
+            <Text style={styles.giftSheetBody}>So you never let {s.bixiName} down. We’ll only nudge you when {s.bixiName} needs care or starts to miss you - nothing else, ever.</Text>
             <View style={styles.giftSheetRow}>
               <Pressable style={[styles.giftBtn, styles.giftBtnGhost]} onPress={() => setNotifPrompt(false)}>
                 <Text style={styles.giftBtnGhostText}>Not now</Text>
               </Pressable>
               <Pressable style={[styles.giftBtn, styles.giftBtnPrimary]} onPress={() => { setNotifPrompt(false); void enableNotifications(s.bixiName); }}>
-                <Text style={styles.giftBtnPrimaryText}>Remind me</Text>
+                <Text style={styles.giftBtnPrimaryText}>Turn on</Text>
               </Pressable>
             </View>
           </Pressable>

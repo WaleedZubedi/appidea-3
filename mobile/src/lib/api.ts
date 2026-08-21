@@ -295,7 +295,7 @@ export interface GiftResult { ok: boolean; charged: 'free' | 'coins'; coins: num
 export interface GiftState { coins: number; free_used: GiftKind[]; pending: GiftKind[]; sent_pending: boolean }
 
 /** send a gift (hug|flower) to the co-parent. Server enforces the 10-day unlock,
- * one-free-per-kind then 5 shared coins, atomically.
+ * one-free-ever per user, then 5 shared coins, atomically.
  * Throws gift_locked | no_partner | insufficient_coins. */
 export async function sendGift(pairId: string, kind: GiftKind): Promise<GiftResult> {
   const sb = requireSupabase();

@@ -245,11 +245,18 @@ export default function Gift() {
     } finally { setBusy(false); }
   };
 
+  const isFirstFree = s.freeGiftsUsed.length === 0;
   const CoinCost = () => (
     <View style={styles.sendRow}>
-      <Text style={styles.sendLabel}>Send</Text>
-      <Image source={COIN} style={styles.coinMini} />
-      <Text style={styles.sendLabel}>{GIFT_COST}</Text>
+      {isFirstFree ? (
+        <Text style={styles.sendLabel}>Send · Free</Text>
+      ) : (
+        <>
+          <Text style={styles.sendLabel}>Send</Text>
+          <Image source={COIN} style={styles.coinMini} />
+          <Text style={styles.sendLabel}>{GIFT_COST}</Text>
+        </>
+      )}
     </View>
   );
 
