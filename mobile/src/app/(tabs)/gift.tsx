@@ -1,7 +1,7 @@
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -15,23 +15,69 @@ import { useAuth } from '@/lib/session';
 import { fonts } from '@/theme/typography';
 
 const GIFT_COST = 5;
+const BOUQUET_COST = 20;
+const priceFor = (kind: GiftKind) => (kind === 'bouquet' ? BOUQUET_COST : GIFT_COST);
+// Bouquet skips the one-free-ever pathway that hug + flower share.
+const isFreeEligible = (kind: GiftKind) => kind === 'hug' || kind === 'flower';
+
+// Gift-count coverage for a coin amount. No skin/doodle mentions — the sheet
+// is purely about gifting economics; users can go buy skins or the doodle
+// unlock separately once coins are in the wallet.
+function packCoverage(coins: number): string {
+  return `${Math.floor(coins / GIFT_COST).toLocaleString()} gifts`;
+}
+// Monthly value line — reads instantly as "you get more for the same money"
+// without any math on the user's part. "Double" when the tier is exactly 2×,
+// otherwise the raw coin delta.
+function subValue(coins: number, oneTimeCoins: number): string {
+  if (coins === oneTimeCoins * 2) return 'Double the coins, same price';
+  const extra = coins - oneTimeCoins;
+  return `${extra.toLocaleString()} more coins, same price`;
+}
 const CREAM = '#f5efe3';
 const BG = '#140e08';
 const CARD_BG = '#1f1913'; // opaque equivalent of the old translucent card - blocks the hero behind it
 const COIN = require('../../../assets/images/coin.png');
 const IMG_FLOWER = require('../../../assets/images/gift_flower.png');
 const IMG_HUG = require('../../../assets/images/gift_hug.png');
+const IMG_BOUQUET = require('../../../assets/images/gift_bouquet.png');
 const HERO = require('../../../assets/images/gift_hero.png');
 // preview clips per skin - the preview shows what the partner will actually see
 const HUG_GIVE: Record<BixiStyle, number> = {
-  original: require('../../../assets/bixi/hug_give.mp4'),
-  little: require('../../../assets/bixi/lil_hug_give.mp4'),
-  upgraded: require('../../../assets/bixi/up_hug_give.mp4'),
+  original:  require('../../../assets/bixi/hug_give.mp4'),
+  little:    require('../../../assets/bixi/lil_hug_give.mp4'),
+  upgraded:  require('../../../assets/bixi/up_hug_give.mp4'),
+  // Preview shows the give clip only; the full delivery cinematic (GiftDelivery.tsx)
+  // chains give → hugend (`glassesbixihugend.mp4`) for the actual send.
+  glasses:   require('../../../assets/bixi/glasses/glassesbixihug.mp4'),
+  radiant:   require('../../../assets/bixi/radiant/hug.mp4'),
+  legendary: require('../../../assets/bixi/legendary/hug.mp4'),
 };
 const FLOWER_GIVE: Record<BixiStyle, number> = {
-  original: require('../../../assets/bixi/flower_give.mp4'),
-  little: require('../../../assets/bixi/lil_flower_give.mp4'),
-  upgraded: require('../../../assets/bixi/up_flower_give.mp4'),
+  original:  require('../../../assets/bixi/flower_give.mp4'),
+  little:    require('../../../assets/bixi/lil_flower_give.mp4'),
+  upgraded:  require('../../../assets/bixi/up_flower_give.mp4'),
+  glasses:   require('../../../assets/bixi/glasses/glassesbixiflower.mp4'),
+  radiant:   require('../../../assets/bixi/radiant/flowergive.mp4'),
+  legendary: require('../../../assets/bixi/legendary/flowergive.mp4'),
+};
+const BOUQUET_GIVE: Record<BixiStyle, number> = {
+  original:  require('../../../assets/bixi/bouquet_give.mp4'),
+  little:    require('../../../assets/bixi/lil_bouquet_give.mp4'),
+  upgraded:  require('../../../assets/bixi/up_bouquet_give.mp4'),
+  glasses:   require('../../../assets/bixi/glasses/glassesbixibouquet.mp4'),
+  radiant:   require('../../../assets/bixi/radiant/bouquetgive.mp4'),
+  legendary: require('../../../assets/bixi/legendary/bouquetgive.mp4'),
+};
+// Bouquet has a separate accepted clip per skin; the preview chains give → accept
+// → give → accept so viewers see the full delivery arc, not just the give half.
+const BOUQUET_ACCEPTED: Record<BixiStyle, number> = {
+  original:  require('../../../assets/bixi/bouquet_accepted.mp4'),
+  little:    require('../../../assets/bixi/lil_bouquet_accepted.mp4'),
+  upgraded:  require('../../../assets/bixi/up_bouquet_accepted.mp4'),
+  glasses:   require('../../../assets/bixi/glasses/glassesbixibouquetaccept.mp4'),
+  radiant:   require('../../../assets/bixi/radiant/bouquetaccept.mp4'),
+  legendary: require('../../../assets/bixi/legendary/bouquetaccept.mp4'),
 };
 
 type GiftDef = { kind: GiftKind; name: string; img: number; desc: string; tint: string; icon: 'heart' | 'flower' };
@@ -51,6 +97,12 @@ const SENT_LINES: Record<GiftKind, string[]> = {
     'a hug from {me}, waiting to wrap {partner} up next time they visit {bixi}',
     '{partner} has a hug from {me} waiting for them 🤗',
     '{bixi} is holding {me}’s hug for {partner}, ready the moment they come back',
+  ],
+  bouquet: [
+    '{bixi} gathered a whole bouquet for {partner} 💐',
+    'a bouquet from {me}, waiting for {partner} the next time they visit {bixi}',
+    '{bixi} is carrying the biggest bouquet over to {partner}',
+    'a bouquet of flowers, hand-picked by {bixi} for {partner}',
   ],
 };
 
@@ -100,6 +152,12 @@ export default function Gift() {
   const [purchasingId, setPurchasingId] = useState<string | null>(null); // pack OR sub product id
   const [activeMembership, setActiveMembership] = useState<string | null>(null);
   const [buyNote, setBuyNote] = useState<string | null>(null);
+  // full-screen overlay while StoreKit charges + webhook credits the wallet. Keeps
+  // the buyer from panicking that nothing is happening (the old inline spinner on a
+  // dimmed row read as "frozen"). Cleared to null on cancel/error/success.
+  const [purchasingOverlay, setPurchasingOverlay] = useState<{ coins: number; isMembership: boolean } | null>(null);
+  // success modal shown once coins land (or the poll window elapses).
+  const [purchaseSuccess, setPurchaseSuccess] = useState<{ coins: number; total: number; isMembership: boolean; delayed: boolean } | null>(null);
 
   // load memberships + packs + active status whenever the sheet opens
   useEffect(() => {
@@ -120,19 +178,37 @@ export default function Gift() {
     setBuyNote(null); setBuyTab('monthly'); setBuyOpen(true);
   };
 
-  // coins are credited server-side by the RevenueCat webhook - poll the wallet a
-  // few times after a purchase for the balance to land.
-  const refreshWallet = async (prev: number): Promise<boolean> => {
-    if (!s.pairId) return false;
-    for (let i = 0; i < 6; i++) {
+  // External trigger: any page that hits an insufficient-coins wall bumps
+  // `openBuyCoinsAt` in the store and navigates here; we auto-open the sheet.
+  const openBuyCoinsAt = useBixi((st) => st.openBuyCoinsAt);
+  const lastHandledBuyAt = useRef(0);
+  useEffect(() => {
+    if (openBuyCoinsAt > 0 && openBuyCoinsAt !== lastHandledBuyAt.current) {
+      lastHandledBuyAt.current = openBuyCoinsAt;
+      openBuy();
+      useBixi.setState({ openBuyCoinsAt: 0 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openBuyCoinsAt]);
+
+  // coins are credited server-side by the RevenueCat webhook - poll the wallet
+  // until the balance actually moves. 14 tries × 1.5s = 21s covers all but the
+  // worst webhook-lag tails; the caller shows a "coins will land shortly"
+  // fallback if the poll times out (webhook still fires; next store hydration
+  // catches it).
+  const refreshWallet = async (prev: number): Promise<{ landed: boolean; total: number }> => {
+    if (!s.pairId) return { landed: false, total: prev };
+    let total = prev;
+    for (let i = 0; i < 14; i++) {
       await new Promise((r) => setTimeout(r, 1500));
       try {
         const g = await giftState(s.pairId);
         useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [] });
-        if (g.coins > prev) return true;
+        total = g.coins;
+        if (g.coins > prev) return { landed: true, total: g.coins };
       } catch { /* keep polling */ }
     }
-    return false;
+    return { landed: false, total };
   };
 
   // capture the true pre-purchase balance (fresh, not a stale render value) so the
@@ -150,10 +226,14 @@ export default function Gift() {
     const res = await buyCoins(pack.product, useAuth.getState().userId);
     if (res === 'cancelled') { setPurchasingId(null); return; }
     if (res === 'error') { setPurchasingId(null); setBuyNote('Something went wrong. You were not charged.'); return; }
-    setBuyNote('Purchase complete. Adding your coins…');
-    const landed = await refreshWallet(base);
+    // Apple confirmed - flip to the warm "granting" overlay while the RC webhook
+    // credits the shared wallet. The overlay guarantees the buyer never sees a
+    // dim/frozen sheet.
+    setPurchasingOverlay({ coins: pack.coins, isMembership: false });
+    const { landed, total } = await refreshWallet(base);
     setPurchasingId(null);
-    setBuyNote(landed ? `${pack.coins} coins added! 🎉` : 'Purchase complete. Your coins will appear in a moment.');
+    setPurchasingOverlay(null);
+    setPurchaseSuccess({ coins: pack.coins, total, isMembership: false, delayed: !landed });
   };
 
   const doSubscribe = async (tier: Membership) => {
@@ -165,10 +245,11 @@ export default function Gift() {
     if (res === 'cancelled') { setPurchasingId(null); return; }
     if (res === 'error') { setPurchasingId(null); setBuyNote('Something went wrong. You were not charged.'); return; }
     setActiveMembership(tier.productId);
-    setBuyNote('Membership active. Adding your coins…');
-    const landed = await refreshWallet(base);
+    setPurchasingOverlay({ coins: tier.coins, isMembership: true });
+    const { landed, total } = await refreshWallet(base);
     setPurchasingId(null);
-    setBuyNote(landed ? `${tier.coins} coins added! Renews monthly.` : 'Membership active. Your coins will appear in a moment.');
+    setPurchasingOverlay(null);
+    setPurchaseSuccess({ coins: tier.coins, total, isMembership: true, delayed: !landed });
   };
 
   const doRestore = async () => {
@@ -193,39 +274,82 @@ export default function Gift() {
   const skin = (s.bixiStyle ?? 'original') as BixiStyle;
   const hugPreview = useVideoPlayer(HUG_GIVE[skin], (p) => { p.loop = true; p.muted = true; });
   const flowerPreview = useVideoPlayer(FLOWER_GIVE[skin], (p) => { p.loop = true; p.muted = true; });
-  const previewPlayer = preview === 'flower' ? flowerPreview : hugPreview;
+  // Bouquet preview is NOT a simple loop: it chains give → accept → give →
+  // accept so viewers see the full delivery arc. Loop is off; the effect
+  // below listens for playToEnd and swaps the source.
+  const bouquetPreview = useVideoPlayer(BOUQUET_GIVE[skin], (p) => { p.loop = false; p.muted = true; });
+  const bouquetPhaseRef = useRef<'give' | 'accepted'>('give');
+  const previewPlayer =
+    preview === 'bouquet' ? bouquetPreview :
+    preview === 'flower'  ? flowerPreview  :
+    hugPreview;
   // keep the preview clips matched to the currently-worn skin
   useEffect(() => {
     void hugPreview.replaceAsync(HUG_GIVE[skin]).catch(() => {});
     void flowerPreview.replaceAsync(FLOWER_GIVE[skin]).catch(() => {});
+    // Bouquet source is re-primed to the give clip whenever the skin flips so
+    // the next preview starts at the give half. The chain effect below takes
+    // it from there.
+    void bouquetPreview.replaceAsync(BOUQUET_GIVE[skin]).then(() => {
+      bouquetPhaseRef.current = 'give';
+    }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skin]);
   useEffect(() => {
-    if (!preview) { try { hugPreview.pause(); flowerPreview.pause(); } catch {} return; }
-    const p = preview === 'flower' ? flowerPreview : hugPreview;
+    if (!preview) { try { hugPreview.pause(); flowerPreview.pause(); bouquetPreview.pause(); } catch {} return; }
+    const p =
+      preview === 'bouquet' ? bouquetPreview :
+      preview === 'flower'  ? flowerPreview  :
+      hugPreview;
+    // Bouquet always restarts from the give clip when the preview opens.
+    if (preview === 'bouquet' && bouquetPhaseRef.current !== 'give') {
+      void bouquetPreview.replaceAsync(BOUQUET_GIVE[skin]).then(() => {
+        bouquetPhaseRef.current = 'give';
+        try { bouquetPreview.currentTime = 0; bouquetPreview.play(); } catch {}
+      }).catch(() => {});
+      return;
+    }
     try { p.currentTime = 0; p.play(); } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview]);
+  // Chain the bouquet clips: on each playToEnd, swap the source to the other
+  // half and play it. Only fires while the bouquet preview modal is open.
+  useEffect(() => {
+    if (preview !== 'bouquet') return;
+    const sub = bouquetPreview.addListener('playToEnd', () => {
+      const nextPhase: 'give' | 'accepted' = bouquetPhaseRef.current === 'give' ? 'accepted' : 'give';
+      const nextClip = nextPhase === 'accepted' ? BOUQUET_ACCEPTED[skin] : BOUQUET_GIVE[skin];
+      void bouquetPreview.replaceAsync(nextClip).then(() => {
+        bouquetPhaseRef.current = nextPhase;
+        try { bouquetPreview.currentTime = 0; bouquetPreview.play(); } catch {}
+      }).catch(() => {});
+    });
+    return () => { try { sub.remove(); } catch {} };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, skin]);
   // refresh coins + the sent-pending lock whenever the tab opens
   useEffect(() => {
     if (!IS_ONLINE || !s.pairId) return;
-    giftState(s.pairId).then((g) => useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [], giftSentPending: g.sent_pending ?? false })).catch(() => {});
+    giftState(s.pairId).then((g) => useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [], giftSentPending: g.sent_pending ?? false, giftSentPendingKinds: g.sent_pending_kinds ?? [] })).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.pairId]);
 
-  const sentPending = s.giftSentPending;
+  const sentPendingKinds = s.giftSentPendingKinds as GiftKind[];
+  const isKindPending = (k: GiftKind) => sentPendingKinds.includes(k);
   const GIFTS: GiftDef[] = [
-    { kind: 'hug', name: 'Virtual hug', img: IMG_HUG, desc: 'A warm hug for your person.', tint: '#e0866f', icon: 'heart' },
-    { kind: 'flower', name: 'Flower', img: IMG_FLOWER, desc: 'A flower, just because.', tint: '#e8a3c4', icon: 'flower' },
+    { kind: 'hug',     name: 'Virtual hug', img: IMG_HUG,    desc: 'A warm hug for your person.',    tint: '#e0866f', icon: 'heart' },
+    { kind: 'flower',  name: 'Flower',      img: IMG_FLOWER, desc: 'A flower, just because.',        tint: '#e8a3c4', icon: 'flower' },
+    { kind: 'bouquet', name: 'Bouquet',     img: IMG_BOUQUET, desc: 'A whole bouquet — the big one.', tint: '#c78bff', icon: 'flower' },
   ];
-  const previewCaption = preview === 'flower'
-    ? `A flower, hand-delivered by ${bixiName} 🌸`
-    : `A hug from ${bixiName}`;
+  const previewCaption =
+    preview === 'bouquet' ? `A bouquet, hand-delivered by ${bixiName} 💐` :
+    preview === 'flower'  ? `A flower, hand-delivered by ${bixiName} 🌸` :
+                            `A hug from ${bixiName}`;
 
   const openSend = (g: GiftDef) => {
     if (busy) return;
     if (!paired) { Alert.alert('Invite your person', 'Invite your co-parent to unlock gifting.'); return; }
-    if (sentPending) return; // locked until the co-parent opens the last gift (button shows "Waiting…")
+    if (isKindPending(g.kind)) return; // that specific kind is already out and unopened
     setConfirm(g);
   };
 
@@ -235,7 +359,14 @@ export default function Gift() {
     setBusy(true);
     try {
       const r = await sendGift(s.pairId, g.kind);
-      useBixi.setState({ walletCoins: r.coins, freeGiftsUsed: [...new Set([...s.freeGiftsUsed, g.kind])], giftSentPending: true });
+      useBixi.setState({
+        walletCoins: r.coins,
+        freeGiftsUsed: [...new Set([...s.freeGiftsUsed, g.kind])],
+        giftSentPending: true,
+        // Optimistically mark this specific kind as out-and-unopened so the
+        // Send button flips to "Waiting…" immediately without a round-trip.
+        giftSentPendingKinds: [...new Set([...(s.giftSentPendingKinds ?? []), g.kind])],
+      });
       setSent({ img: g.img, line: pick(SENT_LINES[g.kind]).replace(/\{bixi\}/g, bixiName).replace(/\{partner\}/g, partnerName).replace(/\{me\}/g, myName) });
     } catch (e: any) {
       const msg = String(e?.message ?? e);
@@ -246,19 +377,25 @@ export default function Gift() {
   };
 
   const isFirstFree = s.freeGiftsUsed.length === 0;
-  const CoinCost = () => (
-    <View style={styles.sendRow}>
-      {isFirstFree ? (
-        <Text style={styles.sendLabel}>Send · Free</Text>
-      ) : (
-        <>
-          <Text style={styles.sendLabel}>Send</Text>
-          <Image source={COIN} style={styles.coinMini} />
-          <Text style={styles.sendLabel}>{GIFT_COST}</Text>
-        </>
-      )}
-    </View>
-  );
+  // Bouquet is always paid at 20 coins; hug + flower keep the free-first path.
+  const CoinCost = ({ kind }: { kind?: GiftKind }) => {
+    const eligible = kind ? isFreeEligible(kind) : true;
+    const cost = kind ? priceFor(kind) : GIFT_COST;
+    const showFree = eligible && isFirstFree;
+    return (
+      <View style={styles.sendRow}>
+        {showFree ? (
+          <Text style={styles.sendLabel}>Send · Free</Text>
+        ) : (
+          <>
+            <Text style={styles.sendLabel}>Send</Text>
+            <Image source={COIN} style={styles.coinMini} />
+            <Text style={styles.sendLabel}>{cost}</Text>
+          </>
+        )}
+      </View>
+    );
+  };
 
   return (
     <View style={[styles.wrap, { paddingBottom: insets.bottom + 92 }]}>
@@ -288,13 +425,6 @@ export default function Gift() {
         </View>
       </View>
 
-      {/* ── section chip ── */}
-      <View style={styles.sectionRow}>
-        <View style={styles.sectionLeaf}><FlowerIcon /></View>
-        <View style={styles.sectionChip}><Text style={styles.sectionChipTxt}>SEND A GIFT</Text></View>
-        <View style={styles.sectionLeaf}><FlowerIcon /></View>
-      </View>
-
       {/* ── coins banner (top, right under the title) ── */}
       <Pressable style={styles.coinsBanner} onPress={openBuy}>
         <View style={styles.coinCircle}><Image source={COIN} style={{ width: 20, height: 20 }} /></View>
@@ -308,34 +438,66 @@ export default function Gift() {
         </View>
       </Pressable>
 
-      {sentPending && (
-        <Text style={styles.waitingNote}>Waiting for {partnerName} to open your gift. One at a time 🌸</Text>
-      )}
-
-      {/* ── two gift cards (flex to fill, no scroll) ── */}
-      <View style={styles.grid}>
-        {GIFTS.map((g) => (
-          <View key={g.kind} style={styles.card}>
-            <View style={styles.thumb}>
-              <Image source={g.img} style={styles.thumbImg} resizeMode="cover" />
-              <View style={[styles.badge, { backgroundColor: g.tint }]}>{g.icon === 'heart' ? <HeartIcon /> : <FlowerIcon />}</View>
-              <View style={styles.starPos}><NeonStar /></View>
-              {!unlocked && <View style={styles.lockOverlay}><Text style={styles.lockEmoji}>🔒</Text></View>}
-            </View>
-            <Text style={styles.cardName} numberOfLines={1}>{g.name}</Text>
-            <Text style={styles.cardBlurb} numberOfLines={2}>{!unlocked ? 'Invite your person to unlock gifting' : g.desc}</Text>
-            <Pressable onPress={() => openSend(g)} disabled={busy || sentPending}
-              style={[styles.sendBtn, unlocked && !sentPending ? { backgroundColor: g.tint } : styles.sendOff]}>
-              {!unlocked ? <Text style={styles.sendOffTxt}>Invite to unlock</Text>
-                : sentPending ? <Text style={styles.sendOffTxt}>Waiting…</Text>
-                : <CoinCost />}
+      {/* ── wide-row gift cards (match Accessories layout) — image left,
+             content right with status pill + sub-line + name + blurb +
+             [Preview]/[Send] action row. Scrolls if more than fit. */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
+        {GIFTS.map((g) => {
+          const outlineColor = unlocked ? g.tint + '66' : 'rgba(245,239,227,0.12)';
+          const eligibleFree = isFreeEligible(g.kind) && isFirstFree;
+          const subLine = eligibleFree
+            ? 'First one · Free'
+            : `${priceFor(g.kind)} coins`;
+          const statusText = !unlocked ? 'Locked' : eligibleFree ? 'Free' : 'For sale';
+          return (
+            <Pressable
+              key={g.kind}
+              onPress={() => openSend(g)}
+              disabled={busy || !unlocked || isKindPending(g.kind)}
+              style={[styles.wideCard, { borderColor: outlineColor }]}
+            >
+              <View style={styles.wideThumb}>
+                <Image source={g.img} style={styles.wideThumbImg} resizeMode="cover" />
+                {!unlocked && <View style={styles.wideLockOverlay}><Text style={styles.wideLockEmoji}>🔒</Text></View>}
+              </View>
+              <View style={styles.wideContent}>
+                <View style={styles.wideTopRow}>
+                  <View style={[styles.wideStatusPill, { borderColor: g.tint }]}>
+                    <Text style={[styles.wideStatusPillTxt, { color: g.tint }]}>{statusText}</Text>
+                  </View>
+                  <NeonStar size={18} />
+                </View>
+                <Text style={styles.wideSubLine}>{subLine}</Text>
+                <Text style={styles.wideName} numberOfLines={1}>{g.name}</Text>
+                <Text style={styles.wideBlurb} numberOfLines={2}>
+                  {!unlocked ? 'Invite your person to unlock gifting' : g.desc}
+                </Text>
+                <View style={styles.wideActionRow}>
+                  <Pressable
+                    onPress={(e) => { e.stopPropagation?.(); setPreview(g.kind); }}
+                    hitSlop={6}
+                    style={[styles.widePreviewBtn, { borderColor: g.tint }]}
+                  >
+                    <Text style={[styles.widePreviewBtnTxt, { color: g.tint }]}>▶  Preview</Text>
+                  </Pressable>
+                  <View
+                    style={[
+                      styles.wideSendBtn,
+                      unlocked && !isKindPending(g.kind) ? { backgroundColor: g.tint } : styles.wideSendOff,
+                    ]}
+                  >
+                    {!unlocked
+                      ? <Text style={styles.wideSendOffTxt}>Invite to unlock</Text>
+                      : isKindPending(g.kind)
+                        ? <Text style={styles.wideSendOffTxt}>Waiting…</Text>
+                        : <CoinCost kind={g.kind} />}
+                  </View>
+                </View>
+              </View>
             </Pressable>
-            <Pressable onPress={() => setPreview(g.kind)} hitSlop={6} style={styles.previewLink}>
-              <Text style={styles.previewLinkTxt}>Preview</Text>
-            </Pressable>
-          </View>
-        ))}
-      </View>
+          );
+        })}
+      </ScrollView>
 
       {/* Preview */}
       <Modal visible={!!preview} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
@@ -344,7 +506,9 @@ export default function Gift() {
             <VideoView player={previewPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
             <Text style={styles.previewCap}>{previewCaption}</Text>
             <Text style={styles.previewHint}>
-              {preview === 'flower'
+              {preview === 'bouquet'
+                ? `The bouquet awaits ${partnerName} the moment they visit ${bixiName} again.`
+                : preview === 'flower'
                 ? `The flower awaits ${partnerName} the moment they visit ${bixiName} again.`
                 : `The hug awaits ${partnerName} the moment they visit ${bixiName} again.`}
             </Text>
@@ -362,7 +526,7 @@ export default function Gift() {
             <Text style={styles.sheetBody}>{bixiName} will deliver it to {partnerName} the moment they open the app.</Text>
             <View style={styles.sheetRow}>
               <Pressable style={[styles.sheetBtn, styles.sheetBtnGhost]} onPress={() => setConfirm(null)}><Text style={styles.sheetBtnGhostText}>Cancel</Text></Pressable>
-              <Pressable style={[styles.sheetBtn, styles.sheetBtnPrimary]} onPress={() => confirm && void doSend(confirm)}><CoinCost /></Pressable>
+              <Pressable style={[styles.sheetBtn, styles.sheetBtnPrimary]} onPress={() => confirm && void doSend(confirm)}><CoinCost kind={confirm?.kind} /></Pressable>
             </View>
           </Pressable>
         </Pressable>
@@ -387,16 +551,21 @@ export default function Gift() {
         <View style={styles.backdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setBuyOpen(false)} />
           <View style={styles.buySheet}>
-            <ScrollView style={styles.buyScroll} contentContainerStyle={styles.buySheetContent} showsVerticalScrollIndicator indicatorStyle="white">
-            <Image source={COIN} style={styles.buyCoinIcon} />
-            <Text style={styles.sheetTitle}>Get Bixi coins</Text>
-            <Text style={styles.sheetBody}>Coins are shared with {partnerName}. Either of you can spend them.</Text>
+            <ScrollView style={styles.buyScroll} contentContainerStyle={styles.buySheetContent} showsVerticalScrollIndicator={false}>
+            {/* Compact header — small coin, tight title, one-line subtitle. */}
+            <View style={styles.buyHeaderRow}>
+              <View style={styles.buyCoinBadge}><Image source={COIN} style={{ width: 22, height: 22 }} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.buyHeaderTitle}>Get Bixi coins</Text>
+                <Text style={styles.buyHeaderSub}>Shared with {partnerName}, either can spend</Text>
+              </View>
+            </View>
 
             {/* Monthly | One-time tabs */}
             <View style={styles.tabRow}>
               <Pressable style={[styles.tab, buyTab === 'monthly' && styles.tabOn]} onPress={() => setBuyTab('monthly')}>
                 <Text style={[styles.tabTxt, buyTab === 'monthly' && styles.tabTxtOn]}>Monthly</Text>
-                <View style={styles.tabBadge}><Text style={styles.tabBadgeTxt}>MORE COINS</Text></View>
+                <View style={styles.tabBadge}><Text style={styles.tabBadgeTxt}>BEST DEAL</Text></View>
               </Pressable>
               <Pressable style={[styles.tab, buyTab === 'onetime' && styles.tabOn]} onPress={() => setBuyTab('onetime')}>
                 <Text style={[styles.tabTxt, buyTab === 'onetime' && styles.tabTxtOn]}>One-time</Text>
@@ -409,62 +578,74 @@ export default function Gift() {
               memberships.length === 0 ? (
                 <Text style={styles.buyEmpty}>Memberships aren’t available right now. Please try again in a moment.</Text>
               ) : (
-                <View style={styles.packList}>
+                <View style={styles.cardStack}>
                   {memberships.map((m, i) => {
-                    const gifts = Math.floor(m.coins / GIFT_COST);
-                    const oneTimeGifts = Math.floor(m.oneTimeCoins / GIFT_COST);
                     const active = activeMembership === m.productId;
                     const best = i === memberships.length - 1;
+                    const busy = purchasingId === m.productId;
                     return (
-                      <View key={m.productId} style={[styles.subCard, best && styles.subCardBest]}>
-                        {best && <View style={styles.bestRibbon}><Text style={styles.bestRibbonTxt}>BEST VALUE</Text></View>}
-                        <View style={styles.subTop}>
-                          <View style={styles.subLeft}>
-                            <Image source={COIN} style={styles.packCoin} />
-                            <Text style={styles.subCoins}>{m.coins}</Text>
-                            <Text style={styles.subPerMo}>coins / mo</Text>
+                      <Pressable
+                        key={m.productId}
+                        onPress={() => !active && !purchasingId && void doSubscribe(m)}
+                        disabled={active || !!purchasingId}
+                        style={[styles.subCardV2, best && styles.subCardV2Best, active && styles.subCardV2Active]}
+                      >
+                        {best && <View style={styles.bestRibbonV2}><Text style={styles.bestRibbonV2Txt}>BEST VALUE</Text></View>}
+                        <View style={styles.subRow}>
+                          <View style={{ flex: 1 }}>
+                            <View style={styles.subCoinRow}>
+                              <Image source={COIN} style={{ width: 20, height: 20 }} />
+                              <Text style={styles.subCoinsV2}>{m.coins.toLocaleString()}</Text>
+                              <Text style={styles.subMo}>/ mo</Text>
+                            </View>
+                            <Text style={styles.subValueLine}>{subValue(m.coins, m.oneTimeCoins)}</Text>
                           </View>
-                          <Text style={styles.subPrice}>{m.priceString}<Text style={styles.subPriceMo}>/mo</Text></Text>
+                          <View style={styles.subRightCol}>
+                            <Text style={styles.subPriceV2}>{m.priceString}</Text>
+                            <Text style={styles.subPriceMoV2}>/ month</Text>
+                          </View>
                         </View>
-                        <View style={styles.giftCompare}>
-                          <Text style={styles.giftStrike}>{oneTimeGifts} gifts</Text>
-                          <Text style={styles.giftArrow}>→</Text>
-                          <Text style={styles.giftBig}>🎁 {gifts} gifts</Text>
+                        <View style={[styles.subCta, active ? styles.subCtaActive : busy ? styles.subCtaBusy : null]}>
+                          {active ? (
+                            <Pressable onPress={manageSubscription}><Text style={styles.subCtaActiveTxt}>Active · Manage</Text></Pressable>
+                          ) : busy ? (
+                            <ActivityIndicator color="#241811" />
+                          ) : (
+                            <Text style={styles.subCtaTxt}>Subscribe</Text>
+                          )}
                         </View>
-                        {active ? (
-                          <Pressable style={styles.memberBtnActive} onPress={manageSubscription}>
-                            <Text style={styles.memberBtnActiveTxt}>Active · Manage</Text>
-                          </Pressable>
-                        ) : (
-                          <Pressable style={styles.memberBtn} disabled={!!purchasingId} onPress={() => void doSubscribe(m)}>
-                            {purchasingId === m.productId ? <ActivityIndicator color="#241811" /> : <Text style={styles.memberBtnTxt}>Subscribe · {m.priceString}/mo</Text>}
-                          </Pressable>
-                        )}
-                      </View>
+                      </Pressable>
                     );
                   })}
-                  <Text style={styles.tabHint}>Same price as a one-time pack, but more coins every month.</Text>
                 </View>
               )
             ) : (
               packs.length === 0 ? (
                 <Text style={styles.buyEmpty}>Coin packs aren’t available right now. Please try again in a moment.</Text>
               ) : (
-                <View style={styles.packList}>
-                  {packs.map((p) => (
-                    <Pressable key={p.productId} onPress={() => void doBuy(p)} disabled={!!purchasingId}
-                      style={[styles.packRow, purchasingId === p.productId && styles.packRowBusy]}>
-                      <View style={styles.packLeft}>
-                        <Image source={COIN} style={styles.packCoin} />
-                        <Text style={styles.packCoins}>{p.coins}</Text>
-                        <Text style={styles.packGifts}>· {Math.floor(p.coins / GIFT_COST)} gifts</Text>
-                      </View>
-                      {purchasingId === p.productId
-                        ? <ActivityIndicator color="#241811" />
-                        : <View style={styles.packPrice}><Text style={styles.packPriceTxt}>{p.priceString || 'Buy'}</Text></View>}
-                    </Pressable>
-                  ))}
-                  <Text style={styles.tabHint}>Pay once. Coins never expire.</Text>
+                <View style={styles.cardStack}>
+                  {packs.map((p) => {
+                    const busy = purchasingId === p.productId;
+                    return (
+                      <Pressable
+                        key={p.productId}
+                        onPress={() => !purchasingId && void doBuy(p)}
+                        disabled={!!purchasingId}
+                        style={[styles.packCardV2, busy && styles.packCardV2Busy]}
+                      >
+                        <View style={styles.packLeftV2}>
+                          <View style={styles.subCoinRow}>
+                            <Image source={COIN} style={{ width: 20, height: 20 }} />
+                            <Text style={styles.packCoinsV2}>{p.coins.toLocaleString()}</Text>
+                          </View>
+                          <Text style={styles.packGiftsV2}>{packCoverage(p.coins)}</Text>
+                        </View>
+                        {busy
+                          ? <ActivityIndicator color="#241811" />
+                          : <View style={styles.packPriceV2}><Text style={styles.packPriceV2Txt}>{p.priceString || 'Buy'}</Text></View>}
+                      </Pressable>
+                    );
+                  })}
                 </View>
               )
             )}
@@ -496,6 +677,50 @@ export default function Gift() {
           </View>
         </View>
       </Modal>
+
+      {/* Granting coins overlay — shown between Apple's "purchase complete"
+          confirmation and the RC webhook actually crediting the wallet. Warm
+          card, coin glow, friendly copy so the buyer doesn't panic. Not
+          dismissable (still a live server operation). */}
+      <Modal visible={!!purchasingOverlay} transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
+        <View style={styles.grantBackdrop}>
+          <View style={styles.grantCard}>
+            <View style={styles.grantCoinWrap}>
+              <Image source={COIN} style={styles.grantCoin} />
+            </View>
+            <Text style={styles.grantTitle}>Adding your coins</Text>
+            <Text style={styles.grantAmount}>+{(purchasingOverlay?.coins ?? 0).toLocaleString()} Bixi Coins</Text>
+            <Text style={styles.grantHint}>Payment complete. Coins usually land in a few seconds.</Text>
+            <ActivityIndicator color="#e8a3c4" style={{ marginTop: 18 }} />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Purchase success — the "thank you, it worked" confirmation. Shown once
+          coins land (or after the poll window, with softer copy). Tap the
+          Continue button or the backdrop to dismiss. */}
+      <Modal visible={!!purchaseSuccess} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setPurchaseSuccess(null)}>
+        <Pressable style={styles.backdrop} onPress={() => setPurchaseSuccess(null)}>
+          <Pressable style={styles.sheet} onPress={() => {}}>
+            <View style={styles.successCoinWrap}>
+              <Image source={COIN} style={styles.successCoin} />
+            </View>
+            <Text style={styles.successTitle}>
+              {purchaseSuccess?.delayed
+                ? 'Payment complete'
+                : `+${(purchaseSuccess?.coins ?? 0).toLocaleString()} coins added!`}
+            </Text>
+            <Text style={styles.sheetHint}>
+              {purchaseSuccess?.delayed
+                ? 'Your coins are on their way and will appear in a moment.'
+                : `Wallet: ${(purchaseSuccess?.total ?? 0).toLocaleString()} coins${purchaseSuccess?.isMembership ? ' · renews monthly' : ''}`}
+            </Text>
+            <Pressable style={[styles.sheetBtn, styles.sheetBtnPrimary, { flex: 0, alignSelf: 'stretch', marginTop: 20 }]} onPress={() => setPurchaseSuccess(null)}>
+              <Text style={styles.sheetBtnPrimaryText}>Continue</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -520,7 +745,48 @@ const styles = StyleSheet.create({
   sectionChipTxt: { fontFamily: fonts.sansBold, fontSize: 11.5, letterSpacing: 1.6, color: 'rgba(245,239,227,0.75)' },
   waitingNote: { fontFamily: fonts.sansSemibold, fontSize: 12, color: '#e8a3c4', textAlign: 'center', marginBottom: 8, paddingHorizontal: 22 },
 
-  // 2 gift cards - flex to fill remaining height so the page never scrolls
+  // Wide gift cards — match the Accessories page layout (image left, content
+  // right, tinted outline, stacked Preview + Send buttons).
+  wideCard: {
+    flexDirection: 'row', alignItems: 'center',
+    marginHorizontal: 18, marginTop: 14,
+    borderWidth: 1.5, borderRadius: 22,
+    backgroundColor: CARD_BG, padding: 10, gap: 14,
+    shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  wideThumb: { width: 150, height: 172, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.25)', overflow: 'hidden' },
+  wideThumbImg: { width: '100%', height: '100%' },
+  wideBadge: {
+    position: 'absolute', top: 9, left: 9, width: 29, height: 29, borderRadius: 15,
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 4, shadowOffset: { width: 0, height: 2 },
+  },
+  wideLockOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(10,7,4,0.55)', alignItems: 'center', justifyContent: 'center' },
+  wideLockEmoji: { fontSize: 26 },
+  wideContent: { flex: 1, justifyContent: 'center' },
+  wideTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  wideStatusPill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, borderWidth: 1 },
+  wideStatusPillTxt: { fontFamily: fonts.fredokaSemibold, fontSize: 11.5, letterSpacing: 0.3 },
+  wideSubLine: { fontFamily: fonts.fredoka, fontSize: 11.5, color: 'rgba(245,239,227,0.55)', marginTop: 4, letterSpacing: 0.3 },
+  wideName: { fontFamily: fonts.fredokaSemibold, fontSize: 21, color: CREAM, marginTop: 6 },
+  wideBlurb: { fontFamily: fonts.fredoka, fontSize: 12.5, color: 'rgba(245,239,227,0.6)', marginTop: 2, lineHeight: 17 },
+  wideActionRow: { flexDirection: 'column', alignSelf: 'stretch', gap: 6, marginTop: 10 },
+  widePreviewBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    alignSelf: 'stretch',
+    paddingHorizontal: 12, height: 32, borderRadius: 999,
+    borderWidth: 1.5, backgroundColor: 'rgba(245,239,227,0.06)',
+  },
+  widePreviewBtnTxt: { fontFamily: fonts.fredokaSemibold, fontSize: 12, letterSpacing: 0.2 },
+  wideSendBtn: {
+    alignSelf: 'stretch', height: 40, borderRadius: 999,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  wideSendOff: { backgroundColor: 'rgba(245,239,227,0.10)' },
+  wideSendOffTxt: { fontFamily: fonts.fredokaSemibold, fontSize: 13, color: 'rgba(245,239,227,0.65)' },
+
+  // Legacy grid styles (kept for the buy-coins pack list rendering below).
   grid: { flex: 1, flexDirection: 'row', gap: 12, paddingHorizontal: 18 },
   card: { flex: 1, backgroundColor: CARD_BG, borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 22, padding: 10 },
   thumb: { flex: 1, minHeight: 96, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.25)', overflow: 'hidden' },
@@ -555,11 +821,28 @@ const styles = StyleSheet.create({
   buyCoinIcon: { width: 54, height: 54, marginBottom: 10 },
   packList: { alignSelf: 'stretch', gap: 10, marginTop: 18 },
   packRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(245,239,227,0.06)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)', borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14, minHeight: 52 },
-  packRowBusy: { opacity: 0.7 },
+  packRowBusy: { borderColor: 'rgba(232,163,196,0.5)', backgroundColor: 'rgba(232,163,196,0.08)' },
+
+  // "Granting coins" overlay (post-payment, pre-webhook)
+  grantBackdrop: { flex: 1, backgroundColor: 'rgba(10,7,4,0.9)', alignItems: 'center', justifyContent: 'center', padding: 30 },
+  grantCard: { width: '100%', maxWidth: 320, backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(232,163,196,0.35)', borderRadius: 24, padding: 26, alignItems: 'center', shadowColor: '#e8a3c4', shadowOpacity: 0.35, shadowRadius: 24, shadowOffset: { width: 0, height: 0 } },
+  grantCoinWrap: { width: 88, height: 88, borderRadius: 44, backgroundColor: 'rgba(232,163,196,0.14)', alignItems: 'center', justifyContent: 'center', marginBottom: 16, shadowColor: '#f4b942', shadowOpacity: 0.55, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
+  grantCoin: { width: 62, height: 62, resizeMode: 'contain' },
+  grantTitle: { fontFamily: fonts.serif, fontSize: 22, color: '#f5efe3', textAlign: 'center' },
+  grantAmount: { fontFamily: fonts.sansBold, fontSize: 15, color: '#e8a3c4', textAlign: 'center', marginTop: 6, letterSpacing: 0.3 },
+  grantHint: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.6)', textAlign: 'center', marginTop: 12, lineHeight: 19, paddingHorizontal: 6 },
+
+  // Purchase success modal (post-webhook, or after poll window with softer copy)
+  successCoinWrap: { width: 100, height: 100, borderRadius: 50, backgroundColor: 'rgba(244,185,66,0.16)', alignItems: 'center', justifyContent: 'center', marginBottom: 14, shadowColor: '#f4b942', shadowOpacity: 0.65, shadowRadius: 18, shadowOffset: { width: 0, height: 0 } },
+  successCoin: { width: 72, height: 72, resizeMode: 'contain' },
+  successTitle: { fontFamily: fonts.serif, fontSize: 22, color: '#f5efe3', textAlign: 'center' },
   packLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   packCoin: { width: 22, height: 22 },
   packCoins: { fontFamily: fonts.sansSemibold, fontSize: 17, color: '#f5efe3' },
   packGifts: { fontFamily: fonts.sans, fontSize: 12.5, color: 'rgba(245,239,227,0.5)' },
+  packLeftCol: { flex: 1, marginRight: 12 },
+  packCoverage: { fontFamily: fonts.fredoka, fontSize: 12, color: 'rgba(245,239,227,0.6)', marginTop: 2 },
+  coverageLine: { fontFamily: fonts.fredoka, fontSize: 12.5, color: 'rgba(245,239,227,0.72)', marginTop: 6, letterSpacing: 0.2 },
   packPrice: { backgroundColor: '#e8a3c4', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   packPriceTxt: { fontFamily: fonts.sansSemibold, fontSize: 14, color: '#241811' },
   buyEmpty: { fontFamily: fonts.sans, fontSize: 13.5, color: 'rgba(245,239,227,0.6)', textAlign: 'center', marginVertical: 22, lineHeight: 20 },
@@ -608,9 +891,95 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(10,7,4,0.85)', alignItems: 'center', justifyContent: 'center', padding: 30 },
   sheet: { width: '100%', maxWidth: 340, backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, padding: 22, alignItems: 'center' },
   // buy sheet: capped height + scrolls so 3 tiers never run off-screen
-  buySheet: { width: '100%', maxWidth: 340, maxHeight: '88%', backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, overflow: 'hidden' },
+  buySheet: { width: '100%', maxWidth: 360, maxHeight: '92%', backgroundColor: '#1a120a', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 24, overflow: 'hidden' },
   buyScroll: { alignSelf: 'stretch', flexShrink: 1 },
-  buySheetContent: { alignItems: 'center', paddingHorizontal: 22, paddingTop: 22, paddingBottom: 14 },
+
+  // Redesigned buy sheet — compact glass cards, dense enough to fit the whole
+  // monthly ladder without a scroll on most screens. Copy lives with the
+  // components at the top of the file.
+  buyHeaderRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 },
+  buyCoinBadge: {
+    width: 40, height: 40, borderRadius: 20,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(244,185,66,0.14)',
+    borderWidth: 1, borderColor: 'rgba(244,185,66,0.35)',
+  },
+  buyHeaderTitle: { fontFamily: fonts.serif, fontSize: 20, color: '#f5efe3', letterSpacing: -0.2 },
+  buyHeaderSub: { fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.55)', marginTop: 2 },
+
+  cardStack: { alignSelf: 'stretch', gap: 8, marginTop: 4 },
+
+  // Monthly card — glass tint, 2 rows of content + a full-width CTA pill.
+  subCardV2: {
+    alignSelf: 'stretch',
+    borderRadius: 16,
+    backgroundColor: 'rgba(232,163,196,0.08)',
+    borderWidth: 1, borderColor: 'rgba(232,163,196,0.28)',
+    paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10,
+  },
+  subCardV2Best: {
+    backgroundColor: 'rgba(232,163,196,0.16)',
+    borderColor: '#e8a3c4',
+    shadowColor: '#e8a3c4', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 0 },
+  },
+  subCardV2Active: { opacity: 0.75 },
+  bestRibbonV2: {
+    position: 'absolute', top: -8, right: 12,
+    backgroundColor: '#e8a3c4',
+    paddingHorizontal: 8, paddingVertical: 2,
+    borderRadius: 999,
+  },
+  bestRibbonV2Txt: { fontFamily: fonts.sansBold, fontSize: 9, letterSpacing: 0.6, color: '#241811' },
+  subRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  subCoinRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  subCoinsV2: { fontFamily: fonts.sansBold, fontSize: 20, color: '#f5efe3', letterSpacing: -0.4 },
+  subMo: { fontFamily: fonts.sans, fontSize: 11.5, color: 'rgba(245,239,227,0.55)', marginLeft: -2 },
+  subValueLine: {
+    fontFamily: fonts.sansSemibold, fontSize: 12,
+    color: '#8fcf9a', marginTop: 3, letterSpacing: 0.1,
+  },
+  subRightCol: { alignItems: 'flex-end' },
+  subPriceV2: { fontFamily: fonts.sansBold, fontSize: 15, color: '#f5efe3' },
+  subPriceMoV2: { fontFamily: fonts.sans, fontSize: 10.5, color: 'rgba(245,239,227,0.5)', marginTop: -1 },
+  subCta: {
+    alignSelf: 'stretch', height: 34, borderRadius: 999,
+    backgroundColor: '#e8a3c4',
+    alignItems: 'center', justifyContent: 'center',
+    marginTop: 8,
+  },
+  subCtaBusy: { opacity: 0.6 },
+  subCtaActive: {
+    backgroundColor: 'transparent',
+    borderWidth: 1, borderColor: 'rgba(232,163,196,0.6)',
+  },
+  subCtaTxt: { fontFamily: fonts.sansBold, fontSize: 13, color: '#241811', letterSpacing: 0.2 },
+  subCtaActiveTxt: { fontFamily: fonts.sansSemibold, fontSize: 13, color: '#e8a3c4' },
+
+  // One-time pack card — single row: coins + gifts on left, price pill on right.
+  packCardV2: {
+    alignSelf: 'stretch',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    borderRadius: 14,
+    backgroundColor: 'rgba(245,239,227,0.05)',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)',
+    paddingHorizontal: 14, paddingVertical: 10,
+    minHeight: 54, gap: 12,
+  },
+  packCardV2Busy: {
+    backgroundColor: 'rgba(232,163,196,0.08)',
+    borderColor: 'rgba(232,163,196,0.5)',
+  },
+  packLeftV2: { flex: 1 },
+  packCoinsV2: { fontFamily: fonts.sansBold, fontSize: 17, color: '#f5efe3' },
+  packGiftsV2: { fontFamily: fonts.sans, fontSize: 11.5, color: 'rgba(245,239,227,0.55)', marginTop: 2 },
+  packPriceV2: {
+    backgroundColor: '#e8a3c4',
+    borderRadius: 999,
+    paddingHorizontal: 14, paddingVertical: 7,
+  },
+  packPriceV2Txt: { fontFamily: fonts.sansBold, fontSize: 13, color: '#241811' },
+
+  buySheetContent: { alignItems: 'center', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 12 },
   buyFooter: { alignSelf: 'stretch', alignItems: 'center', paddingHorizontal: 22, paddingTop: 14, paddingBottom: 18, borderTopWidth: 1, borderTopColor: 'rgba(245,239,227,0.1)' },
   footerFade: { position: 'absolute', top: -22, left: 0, right: 0, height: 22 },
   sheetThumb: { width: 96, height: 96, borderRadius: 20, marginBottom: 14, backgroundColor: 'rgba(245,239,227,0.06)' },

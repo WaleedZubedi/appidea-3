@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bixi",
     "slug": "bixi",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "bixi",
@@ -12,7 +12,7 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/09adf238-2cb7-4bd4-a320-9317977ae5ca"
+      "url": "https://u.expo.dev/fee04748-6dad-49aa-9fe1-00ae33d2a9a1"
     },
     "ios": {
       "bundleIdentifier": "world.bixi.app",
@@ -27,6 +27,11 @@
     },
     "android": {
       "package": "world.bixi.app",
+      "versionCode": 4,
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "com.android.vending.BILLING"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#f6f2ea",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -85,9 +90,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "09adf238-2cb7-4bd4-a320-9317977ae5ca"
+        "projectId": "fee04748-6dad-49aa-9fe1-00ae33d2a9a1"
       }
     },
-    "owner": "waleedzubedi24"
+    "owner": "wzubedi"
   }
 }

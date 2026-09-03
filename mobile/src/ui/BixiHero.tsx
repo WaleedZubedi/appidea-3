@@ -35,6 +35,9 @@ const LIL_POSTER = require('../../assets/bixi/lil_idle_poster.jpg');
 const IDLE = require('../../assets/bixi/idle_happy.mp4');
 const UP_IDLE = require('../../assets/bixi/up_idle.mp4');
 const LIL_IDLE = require('../../assets/bixi/lil_idle.mp4');
+const GLASSES_IDLE = require('../../assets/bixi/glasses/glassesbixiidle1.mp4');
+const RADIANT_IDLE = require('../../assets/bixi/radiant/idle.mp4');
+const LEGENDARY_IDLE = require('../../assets/bixi/legendary/idle.mp4');
 const SAD_IDLE = require('../../assets/bixi/sad_idle.mp4');
 const DORMANT_IDLE = require('../../assets/bixi/dormant_idle.mp4');
 
@@ -93,6 +96,48 @@ const HAPPY_LIL: Record<string, { src: number; ms: number }> = {
   sun: { src: require('../../assets/bixi/lil_sun.mp4'), ms: 5162 },
 };
 
+// GLASSES skin (Heart Glasses paid accessory). Happy set only. Feed uses
+// glassesbixieat / eat2. Sad, dormant, ritual fall back to the baby clips.
+const HAPPY_GLASSES: Record<string, { src: number; ms: number }> = {
+  water:   { src: require('../../assets/bixi/glasses/glassesbixiwater.mp4'),   ms: 5162 },
+  pet:     { src: require('../../assets/bixi/glasses/glassesbixipet.mp4'),     ms: 4162 },
+  feed:    { src: require('../../assets/bixi/glasses/glassesbixieat.mp4'),     ms: 5162 },
+  feed2:   { src: require('../../assets/bixi/glasses/glassesbixieat2.mp4'),    ms: 5162 },
+  read:    { src: require('../../assets/bixi/glasses/glassesbixiread.mp4'),    ms: 5162 },
+  shower:  { src: require('../../assets/bixi/glasses/glassesbixishower.mp4'),  ms: 5162 },
+  stretch: { src: require('../../assets/bixi/glasses/glassesbixistretch.mp4'), ms: 5162 },
+  scroll:  { src: require('../../assets/bixi/glasses/glassesbixiscroll.mp4'),  ms: 5162 },
+  sun:     { src: require('../../assets/bixi/glasses/glassesbixisun.mp4'),     ms: 5162 },
+};
+
+// RADIANT skin (paid). All action clips 5.04s (probed). feed2 has its own take.
+// Sad / dormant / ritual fall back to the baby set.
+const HAPPY_RADIANT: Record<string, { src: number; ms: number }> = {
+  water:   { src: require('../../assets/bixi/radiant/water.mp4'),   ms: 5162 },
+  pet:     { src: require('../../assets/bixi/radiant/pet.mp4'),     ms: 5162 },
+  feed:    { src: require('../../assets/bixi/radiant/feed.mp4'),    ms: 5162 },
+  feed2:   { src: require('../../assets/bixi/radiant/feed2.mp4'),   ms: 5162 },
+  read:    { src: require('../../assets/bixi/radiant/read.mp4'),    ms: 5162 },
+  shower:  { src: require('../../assets/bixi/radiant/shower.mp4'),  ms: 5162 },
+  stretch: { src: require('../../assets/bixi/radiant/stretch.mp4'), ms: 5162 },
+  scroll:  { src: require('../../assets/bixi/radiant/scroll.mp4'),  ms: 5162 },
+  sun:     { src: require('../../assets/bixi/radiant/sun.mp4'),     ms: 5162 },
+};
+
+// LEGENDARY skin (paid, rarest). All action clips 5.04s; no feed2 alt, so it
+// reuses feed. Sad / dormant / ritual fall back to the baby set.
+const HAPPY_LEGENDARY: Record<string, { src: number; ms: number }> = {
+  water:   { src: require('../../assets/bixi/legendary/water.mp4'),   ms: 5162 },
+  pet:     { src: require('../../assets/bixi/legendary/pet.mp4'),     ms: 5162 },
+  feed:    { src: require('../../assets/bixi/legendary/feed.mp4'),    ms: 5162 },
+  feed2:   { src: require('../../assets/bixi/legendary/feed.mp4'),    ms: 5162 },
+  read:    { src: require('../../assets/bixi/legendary/read.mp4'),    ms: 5162 },
+  shower:  { src: require('../../assets/bixi/legendary/shower.mp4'),  ms: 5162 },
+  stretch: { src: require('../../assets/bixi/legendary/stretch.mp4'), ms: 5162 },
+  scroll:  { src: require('../../assets/bixi/legendary/scroll.mp4'),  ms: 5162 },
+  sun:     { src: require('../../assets/bixi/legendary/sun.mp4'),     ms: 5162 },
+};
+
 // action key → reaction-clip keys to randomize between. (Read's key is `books`.)
 const ACTION_KEYS: Record<string, string[]> = {
   water: ['water'], pet: ['pet'], feed: ['feed', 'feed2'], books: ['read'],
@@ -110,9 +155,49 @@ const RITUAL: { src: number; ms: number }[] = [
   { src: require('../../assets/bixi/ritual5.mp4'), ms: 5042 + 120 },
   { src: require('../../assets/bixi/ritual6.mp4'), ms: 5042 + 120 },
 ];
-// gift delivery clips (mood-independent) - played when a gift arrives
+// gift delivery clips (mood-independent) - played when a gift arrives.
+// Baby uses the legacy default; per-skin overrides via HUG_KIT / FLOWER_KIT
+// below. Glasses has two hug clips that chain into a single continuous hug.
 const HUG = { src: require('../../assets/bixi/hug.mp4'), ms: 6042 + 120 };
 const FLOWER = { src: require('../../assets/bixi/flower.mp4'), ms: 5042 + 120 };
+
+// Per-skin hug kit. `src` = primary clip; optional `tailSrc` + `tailMs` chain
+// as a follow-up so the two clips read as one hug. Skins without a tail play
+// the primary clip only.
+type HugKit = { src: number; ms: number; tailSrc?: number; tailMs?: number };
+const HUG_KIT: Record<BixiStyle, HugKit> = {
+  original:  { src: require('../../assets/bixi/hug.mp4'),                        ms: 6042 + 120 },
+  little:    { src: require('../../assets/bixi/lil_hug_give.mp4'),               ms: 10083 + 120 },
+  upgraded:  { src: require('../../assets/bixi/up_hug_give.mp4'),                ms: 9208 + 120 },
+  // Glasses — single 6.9s final hug clip (replaces the earlier hug+hugend chain).
+  glasses:   { src: require('../../assets/bixi/glasses/glassesbixihug.mp4'),     ms: 6907 + 120 },
+  // Radiant — single 10.08s hug clip.
+  radiant:   { src: require('../../assets/bixi/radiant/hug.mp4'),                ms: 10076 + 120 },
+  // Legendary — single 8.4s final hug clip (replaces the earlier start+end chain).
+  legendary: { src: require('../../assets/bixi/legendary/hug.mp4'),               ms: 8416 + 120 },
+};
+// Per-skin flower give clip (mood-independent home reaction, e.g. sender's
+// preview when they fire off a flower). Freeze-on-last-frame / accept split
+// lives in GiftDelivery — this is the shorter home-hero fire.
+const FLOWER_KIT: Record<BixiStyle, { src: number; ms: number }> = {
+  original:  { src: require('../../assets/bixi/flower.mp4'),                        ms: 5042 + 120 },
+  little:    { src: require('../../assets/bixi/lil_flower_give.mp4'),               ms: 12333 },
+  upgraded:  { src: require('../../assets/bixi/up_flower_give.mp4'),                ms: 5042 + 120 },
+  glasses:   { src: require('../../assets/bixi/glasses/glassesbixiflower.mp4'),     ms: 4200 },
+  radiant:   { src: require('../../assets/bixi/radiant/flowergive.mp4'),            ms: 5042 + 120 },
+  legendary: { src: require('../../assets/bixi/legendary/flowergive.mp4'),          ms: 5042 + 120 },
+};
+// Bouquet home-hero reaction — per-skin give-clip only. Full give→accept flow
+// lives in GiftDelivery; this is the short fire that plays when the reaction
+// arrives on home.
+const BOUQUET_KIT: Record<BixiStyle, { src: number; ms: number }> = {
+  original:  { src: require('../../assets/bixi/bouquet_give.mp4'),                  ms: 3416 + 120 },
+  little:    { src: require('../../assets/bixi/lil_bouquet_give.mp4'),              ms: 4000 + 120 },
+  upgraded:  { src: require('../../assets/bixi/up_bouquet_give.mp4'),               ms: 3820 + 120 },
+  glasses:   { src: require('../../assets/bixi/glasses/glassesbixibouquet.mp4'),    ms: 4200 + 120 },
+  radiant:   { src: require('../../assets/bixi/radiant/bouquetgive.mp4'),           ms: 3820 + 120 },
+  legendary: { src: require('../../assets/bixi/legendary/bouquetgive.mp4'),         ms: 3800 + 120 },
+};
 
 export function BixiHero({
   mood,
@@ -124,11 +209,30 @@ export function BixiHero({
   reaction?: { key: string; at: number } | null;
   style?: BixiStyle;
 }) {
-  const happy = mood === 'content' || mood === 'thriving';
-  const dormant = mood === 'dormant';
+  // ANDROID: hard-coded happy — sad/dormant clips disabled per Waleed.
+  // Silences the "sad Bixi on load" bug by never rendering non-happy visuals.
+  // (mood prop still available above if we ever want to re-enable bands.)
+  void mood;
+  const dormant = false;
+  const happy = true;
   // the happy set + idle + poster all swap with the chosen skin
-  const happySet = style === 'upgraded' ? HAPPY_UP : style === 'little' ? HAPPY_LIL : HAPPY;
-  const idleSrc = style === 'upgraded' ? UP_IDLE : style === 'little' ? LIL_IDLE : IDLE;
+  const happySet =
+    style === 'upgraded'  ? HAPPY_UP :
+    style === 'little'    ? HAPPY_LIL :
+    style === 'glasses'   ? HAPPY_GLASSES :
+    style === 'radiant'   ? HAPPY_RADIANT :
+    style === 'legendary' ? HAPPY_LEGENDARY :
+    HAPPY;
+  const idleSrc =
+    style === 'upgraded'  ? UP_IDLE :
+    style === 'little'    ? LIL_IDLE :
+    style === 'glasses'   ? GLASSES_IDLE :
+    style === 'radiant'   ? RADIANT_IDLE :
+    style === 'legendary' ? LEGENDARY_IDLE :
+    IDLE;
+  // No dedicated glasses / radiant / legendary poster — fall back to the baby
+  // happy poster. Cheap: the video takes over the moment its status flips to
+  // readyToPlay, so the poster is only a few-frame placeholder.
   const happyPoster = style === 'upgraded' ? UP_POSTER : style === 'little' ? LIL_POSTER : HAPPY_POSTER;
 
   const happyBase = useVideoPlayer(idleSrc, (p) => { p.loop = true; p.muted = true; });
@@ -150,6 +254,7 @@ export function BixiHero({
   const special = useVideoPlayer(RITUAL[0].src, (p) => { p.loop = false; p.muted = true; });
   const hug = useVideoPlayer(HUG.src, (p) => { p.loop = false; p.muted = true; });
   const flower = useVideoPlayer(FLOWER.src, (p) => { p.loop = false; p.muted = true; });
+  const bouquet = useVideoPlayer(BOUQUET_KIT.original.src, (p) => { p.loop = false; p.muted = true; });
 
   const activeBase = happy ? happyBase : dormant ? dormantBase : sadBase;
 
@@ -183,6 +288,13 @@ export function BixiHero({
     if (loadedSkin.current === style) return;
     loadedSkin.current = style;
     void happyBase.replaceAsync(idleSrc).catch(() => {});
+    // Preload the per-skin gift clips off-thread so the reaction fire below
+    // stays synchronous — the freeze was caused by awaiting replaceAsync
+    // inside the reaction path itself.
+    void hug.replaceAsync(HUG_KIT[style].src).catch(() => {});
+    void flower.replaceAsync(FLOWER_KIT[style].src).catch(() => {});
+    void bouquet.replaceAsync(BOUQUET_KIT[style].src).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [style, idleSrc, happyBase]);
 
   // reveal the active idle only once it can play (poster covers the load)
@@ -231,12 +343,25 @@ export function BixiHero({
       return;
     }
 
-    // ── GIFT (hug | flower): arriving from the partner. Mood-independent, single
-    // preloaded clip; plays once and hands back to the idle at frame 0.
-    if (reaction.key === 'hug' || reaction.key === 'flower') {
-      const isFlower = reaction.key === 'flower';
-      const player = isFlower ? flower : hug;
-      const clipMs = isFlower ? FLOWER.ms : HUG.ms;
+    // ── GIFT (hug | flower): arriving from the partner. Per-skin source is
+    // preloaded off-thread in the style-swap effect above, so we play
+    // SYNCHRONOUSLY here — no await in the reaction path (that was the freeze).
+    // Glasses hug tail chain: after the primary clip's timeout, source-swap on
+    // the same player and play again. If the swap races the timeout it just
+    // hands back to idle without a hang.
+    if (reaction.key === 'hug' || reaction.key === 'flower' || reaction.key === 'bouquet') {
+      const isHug = reaction.key === 'hug';
+      const kit =
+        reaction.key === 'bouquet' ? BOUQUET_KIT[style] :
+        reaction.key === 'flower'  ? FLOWER_KIT[style]  :
+        HUG_KIT[style];
+      const player =
+        reaction.key === 'bouquet' ? bouquet :
+        reaction.key === 'flower'  ? flower  :
+        hug;
+      const clipMs = kit.ms;
+      const tailSrc = isHug ? (HUG_KIT[style].tailSrc ?? null) : null;
+      const tailMs  = isHug ? (HUG_KIT[style].tailMs  ?? 0)    : 0;
       try {
         activeBase.pause();
         activeBase.currentTime = 0;
@@ -245,6 +370,17 @@ export function BixiHero({
         setActive(reaction.key);
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => {
+          if (tailSrc) {
+            void player.replaceAsync(tailSrc)
+              .then(() => { try { player.currentTime = 0; player.play(); } catch {} })
+              .catch(() => {});
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = setTimeout(() => {
+              try { activeBase.currentTime = 0; activeBase.play(); } catch {}
+              setActive(null);
+            }, tailMs);
+            return;
+          }
           try { activeBase.currentTime = 0; activeBase.play(); } catch {}
           setActive(null);
         }, clipMs);
@@ -262,14 +398,16 @@ export function BixiHero({
     const ms = (happy ? happySet : SAD)[activeKey].ms;
     const player = rp[activeKey];
     try {
-      activeBase.pause();
-      activeBase.currentTime = 0; // park idle at frame 0 underneath
+      // Do NOT pause the idle. On Android, pausing then resuming the base
+      // player has a decoder wake-up gap that flashes on unmount of the
+      // reaction. Keep the idle looping underneath (invisibly covered by the
+      // reaction VideoView above); when the reaction unmounts the idle is
+      // already alive — zero seam.
       player.currentTime = 0;
       player.play();
       setActive(activeKey);
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => {
-        try { activeBase.currentTime = 0; activeBase.play(); } catch {}
         setActive(null);
       }, ms);
     } catch {
@@ -293,14 +431,30 @@ export function BixiHero({
     return () => { clearInterval(id); sub.remove(); };
   }, [active, baseReady, activeBase]);
 
+  // the exact opacity expressions applied below
+  const happyOpacity = happy && baseReady ? 1 : 0;
+  const sadOpacity = !happy && !dormant && baseReady ? 1 : 0;
+  const dormantOpacity = dormant && baseReady ? 1 : 0;
+
   return (
     <View style={StyleSheet.absoluteFill}>
       <Image source={happy ? happyPoster : dormant ? DORMANT_POSTER : SAD_POSTER} style={StyleSheet.absoluteFill} contentFit="cover" />
-      <VideoView player={happyBase} style={[StyleSheet.absoluteFill, { opacity: happy && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
-      <VideoView player={sadBase} style={[StyleSheet.absoluteFill, { opacity: !happy && !dormant && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
-      <VideoView player={dormantBase} style={[StyleSheet.absoluteFill, { opacity: dormant && baseReady ? 1 : 0 }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+      {/* Android's VideoView defaults to a SurfaceView, which is a hardware
+          overlay that ignores React Native's opacity/z-order compositing -
+          stacking all three idle layers and toggling opacity left the
+          paused sad/dormant frame visibly punching through the happy video.
+          Only mount the layer that's actually active. */}
+      {happy && (
+        <VideoView player={happyBase} style={[StyleSheet.absoluteFill, { opacity: happyOpacity }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+      )}
+      {!happy && !dormant && (
+        <VideoView player={sadBase} style={[StyleSheet.absoluteFill, { opacity: sadOpacity }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+      )}
+      {dormant && (
+        <VideoView player={dormantBase} style={[StyleSheet.absoluteFill, { opacity: dormantOpacity }]} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+      )}
       {active && (
-        <VideoView player={active === 'special' ? special : active === 'hug' ? hug : active === 'flower' ? flower : rp[active]} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
+        <VideoView player={active === 'special' ? special : active === 'hug' ? hug : active === 'flower' ? flower : active === 'bouquet' ? bouquet : rp[active]} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsVideoFrameAnalysis={false} />
       )}
     </View>
   );

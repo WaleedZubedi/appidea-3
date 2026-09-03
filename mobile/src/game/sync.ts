@@ -9,7 +9,34 @@ import { useAuth } from '@/lib/session';
 import { interactionByKey } from './content/interactions';
 import { REACTION_BLOOM, REACTION_HATCH, REACTION_REVIVE } from './content/dialogue';
 import { useBixi } from './store';
-import type { BixiStyle, GrowthStage, RelationshipKind } from './types';
+import type { BixiStyle, CareLevels, GrowthStage, RelationshipKind, SkinKey } from './types';
+import { CARE_KINDS } from './types';
+
+// Freemium pivot (migration 0050): server may return `bixi_style` or
+// `equipped_skin` values that a legacy build doesn't render. Coerce down to a
+// known variant so BixiHero/GiftDelivery's exhaustive maps don't blow up.
+const KNOWN_STYLES = new Set<BixiStyle>(['original', 'little', 'upgraded', 'glasses', 'radiant', 'legendary']);
+const KNOWN_SKINS = new Set<SkinKey>(['original', 'little', 'upgraded', 'glasses', 'radiant', 'legendary']);
+const coerceStyle = (s: string | null | undefined): BixiStyle =>
+  s && KNOWN_STYLES.has(s as BixiStyle) ? (s as BixiStyle) : 'original';
+const coerceSkin = (s: string | null | undefined): SkinKey =>
+  s && KNOWN_SKINS.has(s as SkinKey) ? (s as SkinKey) : 'original';
+const coerceOwned = (arr: string[] | null | undefined): SkinKey[] => {
+  const out = new Set<SkinKey>(['original']);
+  for (const k of arr ?? []) if (KNOWN_SKINS.has(k as SkinKey)) out.add(k as SkinKey);
+  return Array.from(out);
+};
+
+/** Convert the server's jsonb care_levels (ISO `at`) into client `CareLevels` (epoch ms `at`). */
+function toClientCareLevels(server: api.ServerBixiState['care_levels'], fallbackAt: number): CareLevels {
+  const out = {} as CareLevels;
+  for (const k of CARE_KINDS) {
+    const entry = server?.[k];
+    const at = entry?.at ? new Date(entry.at).getTime() : fallbackAt;
+    out[k] = { v: Number(entry?.v ?? 0), at: Number.isFinite(at) ? at : fallbackAt };
+  }
+  return out;
+}
 
 const toMs = (iso: string | null) => (iso ? new Date(iso).getTime() : null);
 
@@ -17,14 +44,33 @@ let _c = 0;
 const newActionId = () => `${Date.now().toString(36)}-${(_c++).toString(36)}`;
 
 function applyBundle(b: api.PairBundle, uid: string | null) {
+  const prev = useBixi.getState();
   const self = b.members.find((m) => m.profile_id === uid);
   const usedThisCycle: Record<string, Record<string, number>> = {};
   if (self?.last_daily_at) {
     usedThisCycle[self.profile_id] = { __daily__: toMs(self.last_daily_at)! };
   }
+  // Server-driven cooldown reset: if the server nulled a category timestamp
+  // (last_feed_at / last_water_at / last_pet_at), clear the matching entries
+  // in this device's local actionAt map so the buttons unlock immediately.
+  // Enables "reset cooldowns for pair X" from the DB without touching device
+  // storage. Bond covers all 6 bond kinds (they share last_pet_at server-side).
+  const BOND_KINDS = ['books', 'scroll', 'pet', 'shower', 'stretch', 'sun'];
+  const nextActionAt = { ...(prev.actionAt ?? {}) };
+  let actionAtChanged = false;
+  if (self) {
+    if (self.last_feed_at == null && nextActionAt.feed != null) {
+      delete nextActionAt.feed; actionAtChanged = true;
+    }
+    if (self.last_water_at == null && nextActionAt.water != null) {
+      delete nextActionAt.water; actionAtChanged = true;
+    }
+    if (self.last_pet_at == null) {
+      for (const k of BOND_KINDS) if (nextActionAt[k] != null) { delete nextActionAt[k]; actionAtChanged = true; }
+    }
+  }
   // creator-side bloom payoff: if THIS pair just went from unbloomed → bloomed
   // (partner claimed the invite), fire the bloom reaction on next sight (Area 1).
-  const prev = useBixi.getState();
   const justBloomed =
     prev.pairId === b.pairId && prev.bloomedAt == null && b.bloomedAt != null &&
     b.members.length >= 2;
@@ -57,8 +103,11 @@ function applyBundle(b: api.PairBundle, uid: string | null) {
     feed: Number(b.state.feed),
     water: Number(b.state.water),
     vitalsUpdatedAt: toMs(b.state.vitals_updated_at) ?? Date.now(),
+    careLevels: toClientCareLevels(b.state.care_levels, toMs(b.state.vitals_updated_at) ?? Date.now()),
     growthStage: b.state.growth_stage as GrowthStage,
-    bixiStyle: (b.state.bixi_style ?? 'original') as BixiStyle,
+    bixiStyle: coerceStyle(b.state.bixi_style),
+    ownedSkins: coerceOwned(b.state.owned_skins),
+    equippedSkin: coerceSkin(b.state.equipped_skin ?? b.state.bixi_style),
     streak: b.state.streak,
     bestStreak: b.state.best_streak,
     lastStreakDayAt: toMs(b.state.last_streak_day_at) ?? 0, // cycle boundary → per-parent check-in UI
@@ -70,6 +119,8 @@ function applyBundle(b: api.PairBundle, uid: string | null) {
     unlockedSecrets: b.state.unlocked_secrets,
     onboarded: true,
     usedThisCycle,
+    doodleUnlocked: !!self?.doodle_unlocked,
+    ...(actionAtChanged ? { actionAt: nextActionAt } : {}),
   });
 }
 
@@ -84,8 +135,11 @@ function applyServerState(st: api.ServerBixiState) {
     feed: Number(st.feed),
     water: Number(st.water),
     vitalsUpdatedAt: toMs(st.vitals_updated_at) ?? Date.now(),
+    careLevels: toClientCareLevels(st.care_levels, toMs(st.vitals_updated_at) ?? Date.now()),
     growthStage: st.growth_stage as GrowthStage,
-    bixiStyle: (st.bixi_style ?? 'original') as BixiStyle,
+    bixiStyle: coerceStyle(st.bixi_style),
+    ownedSkins: coerceOwned(st.owned_skins),
+    equippedSkin: coerceSkin(st.equipped_skin ?? st.bixi_style),
     streak: st.streak,
     bestStreak: st.best_streak,
     lastStreakDayAt: toMs(st.last_streak_day_at) ?? 0,
@@ -124,7 +178,13 @@ export async function hydrate(): Promise<string | null> {
   // shared wallet + any gifts waiting (best-effort - never block hydrate)
   try {
     const g = await api.giftState(pairId);
-    useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [], giftSentPending: g.sent_pending ?? false });
+    useBixi.setState({ walletCoins: g.coins, freeGiftsUsed: g.free_used ?? [], pendingGifts: g.pending ?? [], giftSentPending: g.sent_pending ?? false, giftSentPendingKinds: g.sent_pending_kinds ?? [] });
+  } catch {}
+  // care ownership + pending swap requests (best-effort - never block hydrate).
+  // Realtime keeps them fresh after the first load.
+  try {
+    const c = await api.getCareState(pairId);
+    useBixi.getState().setCareState(c.assignments, c.outgoing, c.incoming);
   } catch {}
   return pairId;
 }
@@ -150,10 +210,72 @@ export async function onlineHatch(
   name: string,
   kind: string | null
 ): Promise<string> {
-  const pairId = await api.createBixi(name, kind && kind.length ? kind : null, paired);
-  // set the pair id immediately so leaving the hatch screen is instant (was
-  // waiting on hydrate + createInvite → the long load after the final frame)
-  useBixi.setState({ pairId, onboarded: true, reaction: { line: REACTION_HATCH, at: Date.now() } });
+  // Retry once after a short delay. First-hatch right after Google/Apple OAuth
+  // sometimes races: the session token has landed on the client but the JWT
+  // hasn't reached the RPC yet (or the handle_new_user trigger is still
+  // populating profiles). A second attempt clears both cases. Don't retry
+  // 'already_has_bixi' - that's a real duplicate, not transient.
+  const attempt = () => api.createBixi(name, kind && kind.length ? kind : null, paired);
+  let pairId: string;
+  try {
+    pairId = await attempt();
+  } catch (e) {
+    const msg = (e as { message?: string })?.message ?? '';
+    if (msg.includes('already_has_bixi')) throw e;
+    await new Promise((r) => setTimeout(r, 1200));
+    pairId = await attempt();
+  }
+  // Set the pair id immediately so leaving the hatch screen is instant (was
+  // waiting on hydrate + createInvite → the long load after the final frame).
+  // Also seed OPTIMISTIC happy vitals + a self keeper so the ~1s until hydrate()
+  // completes doesn't render the stale initialState (mood=25 = 'drifting',
+  // empty keepers) — that flash was users seeing a sad Bixi right after
+  // hatching. Real values from the server overwrite these when hydrate lands.
+  const now = Date.now();
+  const uid = useAuth.getState().userId;
+  useBixi.setState({
+    pairId,
+    onboarded: true,
+    reaction: { line: REACTION_HATCH, at: now },
+    createdAt: now,
+    bixiName: (name || 'Bixi').trim().slice(0, 24) || 'Bixi',
+    relationshipKind: (kind as RelationshipKind) ?? null,
+    // A fresh hatch is thriving (mood >= 65) - matches how create_bixi's
+    // _recompute_wellbeing initializes the server-side row.
+    mood: 60,
+    moodUpdatedAt: now,
+    feed: 60,
+    water: 60,
+    vitalsUpdatedAt: now,
+    // Seed 8 bars to match the server's handle_new_pair trigger (7.5 each = 60 mood).
+    careLevels: toClientCareLevels(
+      Object.fromEntries(CARE_KINDS.map((k) => [k, { v: 7.5, at: new Date(now).toISOString() }])),
+      now
+    ),
+    growthStage: 'egg',
+    streak: 0,
+    bestStreak: 0,
+    totalCareDays: 0,
+    dormant: false,
+    revivePending: [],
+    unlockedSecrets: [],
+    hasCompanion: false,
+    // Seed self as the only keeper (partner joins later via invite claim).
+    // Prevents driftedKeepers() from returning stale/empty and causing weird UI.
+    keepers: uid ? [{
+      id: uid,
+      name: 'You',
+      isSelf: true,
+      bond: 20,
+      lastDailyAt: null,
+      lastSeenAt: now,
+      lastFeedAt: null,
+      lastWaterAt: null,
+      lastPetAt: null,
+      leaveRequestedAt: null,
+      muted: false,
+    }] : [],
+  });
   // full state + the invite code load in the background - don't block navigation
   void hydrate().catch(() => {});
   if (paired) {
@@ -177,8 +299,16 @@ export async function onlineCare(key: string) {
     reaction: { video: def?.video, line: def?.line, at: now },
     keepers: s.keepers.map((k) => (k.isSelf ? { ...k, lastSeenAt: now } : k)),
   }));
-  const st = await api.applyCare(pid, key, false, newActionId());
-  applyServerState(st); // authoritative meters/mood/streak on the same round-trip
+  try {
+    const st = await api.applyCare(pid, key, false, newActionId());
+    applyServerState(st); // authoritative meters/mood/streak on the same round-trip
+  } catch (e) {
+    // server enforces the graduated cooldown; a client tap that raced past the
+    // client-side gate lands here. Swallow it — the next hydrate re-syncs the
+    // real `at` so the button locks properly.
+    const msg = (e as { message?: string })?.message ?? '';
+    if (!/cooldown_active/i.test(msg)) throw e;
+  }
   void hydrate();       // reconcile member details (bond, partner last_seen) in the background
 }
 
@@ -302,8 +432,86 @@ export function subscribe(): (() => void) | undefined {
     if (t) clearTimeout(t);
     t = setTimeout(() => { t = null; void hydrate(); }, 250);
   });
+  const cleanupDoodle = attachDoodleSync(pid);
   return () => {
     if (t) clearTimeout(t);
     void ch.unsubscribe();
+    cleanupDoodle();
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Shared home doodle canvas sync.
+// - initial fetch: server truth wins; if server has none but I have a local
+//   cache from before this feature, seed the server with my cache
+// - realtime: apply incoming rows (skip my own echoes via updated_by)
+// - local → server: debounced push on any homeDoodle change, guarded to skip
+//   the re-emission caused by applying a remote row
+// ---------------------------------------------------------------------------
+function attachDoodleSync(pairId: string): () => void {
+  const myId = useAuth.getState().userId;
+  let ready = false;
+  let pushTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastRemoteJson = '__init__';
+  let prevDoodle = useBixi.getState().homeDoodle;
+
+  const jsonOf = (d: typeof prevDoodle) =>
+    JSON.stringify({ paths: d?.paths ?? [], stickers: d?.stickers ?? [] });
+
+  // 1) initial sync — server truth wins, else seed with local cache
+  void (async () => {
+    try {
+      const row = await api.getPairDoodle();
+      const local = useBixi.getState().homeDoodle;
+      const localHasContent = !!(local && ((local.paths?.length ?? 0) > 0 || (local.stickers?.length ?? 0) > 0));
+      if (row && (((row.paths as unknown[])?.length ?? 0) > 0 || ((row.stickers as unknown[])?.length ?? 0) > 0)) {
+        const next = { paths: (row.paths as any[]) ?? [], stickers: (row.stickers as any[]) ?? [] };
+        lastRemoteJson = jsonOf(next);
+        useBixi.setState({ homeDoodle: next });
+        prevDoodle = next;
+      } else if (localHasContent) {
+        lastRemoteJson = jsonOf(local);
+        await api.upsertPairDoodle(local!.paths ?? [], local!.stickers ?? []).catch(() => {});
+      } else {
+        lastRemoteJson = jsonOf(null);
+      }
+    } catch { /* ignore — offline or transient */ }
+    finally { ready = true; }
+  })();
+
+  // 2) realtime → local
+  const ch = api.subscribeToPairDoodle(pairId, (row) => {
+    if (row.updated_by && myId && row.updated_by === myId) return;
+    const paths = (row.paths as any[]) ?? [];
+    const stickers = (row.stickers as any[]) ?? [];
+    const next = paths.length === 0 && stickers.length === 0
+      ? null
+      : { paths, stickers };
+    lastRemoteJson = jsonOf(next);
+    useBixi.setState({ homeDoodle: next });
+    prevDoodle = next;
+  });
+
+  // 3) local → server
+  const unsubStore = useBixi.subscribe((state) => {
+    const cur = state.homeDoodle;
+    if (cur === prevDoodle) return;
+    prevDoodle = cur;
+    if (!ready) return;
+    const json = jsonOf(cur);
+    if (json === lastRemoteJson) return;
+    if (pushTimer) clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => {
+      pushTimer = null;
+      const isEmpty = (cur?.paths?.length ?? 0) === 0 && (cur?.stickers?.length ?? 0) === 0;
+      const p = isEmpty ? api.clearPairDoodle() : api.upsertPairDoodle(cur?.paths ?? [], cur?.stickers ?? []);
+      p.then(() => { lastRemoteJson = json; }).catch(() => {});
+    }, 350);
+  });
+
+  return () => {
+    if (pushTimer) clearTimeout(pushTimer);
+    void ch.unsubscribe();
+    unsubStore();
   };
 }

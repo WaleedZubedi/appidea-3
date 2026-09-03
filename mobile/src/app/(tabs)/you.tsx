@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable,
+  ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Linking, Modal, Platform, Pressable,
   ScrollView, Share, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,9 +18,19 @@ import {
   actUndoLeave,
 } from '@/game/actions';
 import { IS_ONLINE, PRIVACY_URL, TERMS_URL, UNIVERSAL_LINK_HOST } from '@/lib/config';
-import { enableNotifications } from '@/lib/push';
+import { enableNotifications, notifStatus } from '@/lib/push';
 import { useAuth } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { ACTION_COLOR, ActionGlyph } from '@/ui/actionIcon';
+import { ScheduleSheet, type ScheduleTile } from '@/ui/ScheduleSheet';
+
+// compact label + tint lookup so the "This week" section can build tiles
+// without pulling in the full Home ACTIONS table.
+const KIND_LABEL: Record<string, string> = {
+  feed: 'Feed', water: 'Water', pet: 'Pet', shower: 'Shower',
+  books: 'Storytime', stretch: 'Stretch', scroll: 'Scroll', sun: 'Sun',
+};
+const KIND_ORDER = ['water', 'feed', 'books', 'scroll', 'pet', 'shower', 'stretch', 'sun'];
 
 const BG = '#181009';
 const CREAM = '#f5efe3';
@@ -82,8 +92,46 @@ export default function You() {
   const paired = modeOf(s.keepers) === 'paired';
   const partner = s.keepers.find((k) => !k.isSelf);
   const self = s.keepers.find((k) => k.isSelf);
-  const [notif, setNotif] = useState(s.notificationsAsked);
+  // Toggle reflects the ACTUAL OS permission, not just whether we've asked.
+  // Auto-flips ON the moment permission is granted (via any path: our modal,
+  // OS Settings, onboarding, etc.) so the user never sees a stale "off" state
+  // right after saying yes.
+  const [notif, setNotif] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const sync = async () => {
+      const { granted } = await notifStatus();
+      if (!cancelled) setNotif(granted);
+    };
+    void sync();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void sync();
+    });
+    return () => { cancelled = true; sub.remove(); };
+  }, []);
   const [busy, setBusy] = useState(false);
+
+  // "This week's cares" sheet — opens on demand from the settings row so users
+  // who dismissed the launch popup can still peek at the current split.
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!scheduleOpen) return;
+    setNow(Date.now());
+  }, [scheduleOpen]);
+  const buildTile = (kind: string): ScheduleTile => ({
+    key: kind,
+    label: KIND_LABEL[kind] ?? kind,
+    tint: ACTION_COLOR[kind] ?? '#f0895f',
+    icon: <ActionGlyph kind={kind} size={18} />,
+  });
+  const mineTiles = KIND_ORDER
+    .filter((k) => k !== 'pet' && s.careAssignments?.[k] === self?.id)
+    .map(buildTile);
+  const theirTiles = KIND_ORDER
+    .filter((k) => k !== 'pet' && !!s.careAssignments?.[k] && s.careAssignments?.[k] !== self?.id)
+    .map(buildTile);
+  const daysUntilRotation = Math.max(0, Math.ceil(((s.weeklyRotationAt || 0) - now) / (24 * 3600 * 1000)));
 
   // rename Bixi - once every 30 days
   const [renameOpen, setRenameOpen] = useState(false);
@@ -129,7 +177,7 @@ export default function You() {
       const code = await actInvite();
       const link = `https://${UNIVERSAL_LINK_HOST}/join/${code}`;
       Share.share({
-        message: `Come raise ${s.bixiName} with me on Bixi 🌱\n\nTap to join: ${link}\n\nor open Bixi → “Join your person” → enter code ${code}`,
+        message: `Let’s raise ${s.bixiName} together 🫶🌱\nTap here to become a parent to ${s.bixiName}: ${link}`,
         url: link,
       }).catch(() => {});
     } catch {
@@ -184,10 +232,24 @@ export default function You() {
   };
 
   const toggleNotif = async (v: boolean) => {
-    setNotif(v);
-    if (!v) return;
-    s.setNotificationsAsked();
-    await enableNotifications(s.bixiName);
+    if (v) {
+      s.setNotificationsAsked();
+      await enableNotifications(s.bixiName);
+      // Reflect whatever the OS actually settled on (grant or deny).
+      const { granted } = await notifStatus();
+      setNotif(granted);
+    } else {
+      // Off can only be done in OS Settings - deep-link there instead of a
+      // silent no-op. Snap the toggle back so it matches OS state.
+      Alert.alert(
+        'Turn off notifications',
+        'To turn off notifications, do it from your phone’s Settings.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open Settings', onPress: () => Linking.openSettings() },
+        ]
+      );
+    }
   };
 
   const resetApp = () => {
@@ -245,6 +307,23 @@ export default function You() {
             </>
           )}
         </Section>
+
+        {paired && (
+          <Section title="This week">
+            <Row
+              label="This week’s cares"
+              sub={
+                daysUntilRotation <= 0
+                  ? 'reshuffles today'
+                  : daysUntilRotation === 1
+                  ? 'reshuffles tomorrow'
+                  : `reshuffles in ${daysUntilRotation} days`
+              }
+              onPress={() => setScheduleOpen(true)}
+              chevron
+            />
+          </Section>
+        )}
 
         <Section title="Notifications">
           <Row
@@ -308,6 +387,19 @@ export default function You() {
 
         <Text style={styles.version}>Bixi v0.1</Text>
       </ScrollView>
+
+      {/* on-demand weekly schedule sheet (no "don't show again" link — this
+          IS the on-demand path, so the choice belongs on the launch popup). */}
+      <ScheduleSheet
+        visible={scheduleOpen}
+        bixiName={s.bixiName || 'Bixi'}
+        bixiStyle={s.bixiStyle}
+        partnerName={partner?.name ? partner.name.charAt(0).toUpperCase() + partner.name.slice(1) : 'your person'}
+        mine={mineTiles}
+        theirs={theirTiles}
+        daysUntilRotation={daysUntilRotation}
+        onClose={() => setScheduleOpen(false)}
+      />
 
       {/* rename Bixi */}
       <Modal visible={renameOpen} transparent animationType="fade" onRequestClose={() => setRenameOpen(false)}>

@@ -50,8 +50,9 @@ export default function Invite() {
 
   const share = () => {
     if (!validCode) return;
+    const link = `https://${UNIVERSAL_LINK_HOST}/join/${token ?? code}`;
     Share.share({
-      message: `Come raise ${bixiName} with me on Bixi 🌱\n\nOpen the app → “Have an invite code? Join a Bixi” → enter this code:\n\n${code}`,
+      message: `Let’s raise ${bixiName} together 🫶🌱\nTap here to become a parent to ${bixiName}: ${link}`,
     }).catch(() => {});
   };
 

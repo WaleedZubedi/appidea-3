@@ -15,6 +15,12 @@ export const supabase: SupabaseClient | null = IS_ONLINE
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
+        // Required for the Google OAuth flow on RN: signInWithOAuth generates
+        // a PKCE code verifier and stashes it in AsyncStorage. exchangeCodeForSession
+        // then needs to read it back to complete the exchange. Without this, some
+        // supabase-js versions fall back to the implicit flow and the exchange
+        // errors with "auth code and code verifier should be non empty".
+        flowType: 'pkce',
       },
     })
   : null;

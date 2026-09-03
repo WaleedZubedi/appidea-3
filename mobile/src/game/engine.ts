@@ -4,13 +4,22 @@
  * Tone: slow-to-gain + unforgiving. Gains are small; decay only bites when IGNORED
  * (not a constant drain), so a consistent keeper climbs while a neglectful one drifts.
  */
-import type { BixiState, GrowthStage, Keeper, Mode, MoodState } from './types';
+import type {
+  BixiState,
+  CareKind,
+  CareLevels,
+  GrowthStage,
+  Keeper,
+  Mode,
+  MoodState,
+} from './types';
+import { CARE_KINDS } from './types';
 
 export const HOUR = 60 * 60 * 1000;
 export const DAY = 24 * HOUR;
 
 export const MOOD = {
-  soloStart: 25,
+  soloStart: 60,
   bloomStart: 50,
   soloCeiling: 70,
   pairedCeiling: 100,
@@ -59,8 +68,73 @@ export const VITALS = {
   starvedAt: 15,
 } as const;
 
-/** wellbeing weights: 0.30·feed + 0.30·water + 0.40·avg(bond). */
+/** wellbeing weights: 0.30·feed + 0.30·water + 0.40·avg(bond). (LEGACY — mood is now sum of care bars.) */
 export const WEIGHTS = { feed: 0.3, water: 0.3, bond: 0.4 } as const;
+
+/**
+ * Per-action mood model (mirror of server _bixi_const, 0047 migration).
+ * mood = sum(care_levels[k].v after decay) across the 8 rail actions.
+ */
+export const CARE = {
+  gain: 0.2, // mood added per single tap of an action
+  cap: 12.5, // per-action ceiling; 8 * 12.5 = 100 mood
+  cdMinH: 1.0, // cooldown at v=0
+  cdMaxH: 6.0, // cooldown at v=cap
+  decayPerDay: 0.15, // per-action decay
+  dailyBonus: 1.0, // split evenly across 8 kinds on is_daily
+} as const;
+
+/** Default state for the 8 bars (used when hydrating a fresh row). */
+export function makeEmptyCareLevels(now: number): CareLevels {
+  const out = {} as CareLevels;
+  for (const k of CARE_KINDS) out[k] = { v: 0, at: now };
+  return out;
+}
+
+/** Decay a single bar to `now` — pure. */
+export function decayCareLevel(v: number, at: number | null, now: number): number {
+  if (at == null) return Math.max(0, v);
+  const h = Math.max(0, (now - at) / HOUR);
+  return Math.max(0, v - (CARE.decayPerDay * h) / 24);
+}
+
+/** Decay all 8 bars to `now`. Missing entries are seeded at 0/now. */
+export function decayAllCareLevels(levels: CareLevels | undefined | null, now: number): CareLevels {
+  const out = {} as CareLevels;
+  for (const k of CARE_KINDS) {
+    const entry = levels?.[k] ?? { v: 0, at: now };
+    out[k] = { v: decayCareLevel(entry.v, entry.at, now), at: entry.at ?? now };
+  }
+  return out;
+}
+
+/** Sum of decayed bars → mood on 0..ceiling. */
+export function moodFromCareLevels(levels: CareLevels | undefined | null, ceiling: number, now: number): number {
+  const decayed = decayAllCareLevels(levels, now);
+  let total = 0;
+  for (const k of CARE_KINDS) total += decayed[k].v;
+  return Math.max(0, Math.min(ceiling, Math.round(total * 10) / 10));
+}
+
+/** Seconds remaining before this action can be tapped again. 0 = tappable. */
+export function careCooldownSeconds(v: number, at: number | null, now: number): number {
+  if (at == null) return 0;
+  const frac = Math.min(1, Math.max(0, v / CARE.cap));
+  const windowH = CARE.cdMinH + (CARE.cdMaxH - CARE.cdMinH) * frac;
+  const elapsedH = (now - at) / HOUR;
+  return Math.max(0, (windowH - elapsedH) * 3600);
+}
+
+/**
+ * Optimistic tap: bump this action's v by +gain (capped at cap) and stamp `at`.
+ * Callers should also recompute mood via `moodFromCareLevels`. Pure.
+ */
+export function bumpCareLevel(levels: CareLevels, kind: CareKind, now: number): CareLevels {
+  const decayed = decayAllCareLevels(levels, now);
+  const cur = decayed[kind];
+  const nextV = Math.min(CARE.cap, cur.v + CARE.gain);
+  return { ...decayed, [kind]: { v: nextV, at: now } };
+}
 
 export function avgBond(keepers: Keeper[]): number {
   if (!keepers.length) return 0;

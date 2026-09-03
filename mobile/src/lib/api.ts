@@ -26,6 +26,11 @@ export interface ServerBixiState {
   last_streak_day_at: string | null;
   last_both_here_at: string | null;
   updated_at: string;
+  /** per-action mood bars — jsonb keyed by CareKind. `at` is ISO string. */
+  care_levels?: Record<string, { v: number; at: string | null }> | null;
+  /** freemium pivot (migration 0050): skins this pair owns + currently equipped */
+  owned_skins?: string[] | null;
+  equipped_skin?: string | null;
 }
 
 export interface ServerMember {
@@ -40,6 +45,8 @@ export interface ServerMember {
   last_pet_at: string | null;
   leave_requested_at: string | null;
   muted: boolean;
+  /** per-user one-time doodle canvas unlock (migration 0050) - joined from profiles */
+  doodle_unlocked?: boolean;
 }
 
 export interface InvitePreview {
@@ -83,7 +90,7 @@ export async function getPairBundle(pairId: string): Promise<PairBundle | null> 
     sb.from('bixi_state').select('*').eq('pair_id', pairId).single(),
     sb
       .from('pair_members')
-      .select('pair_id, profile_id, role, bond, last_daily_at, last_seen_at, last_feed_at, last_water_at, last_pet_at, leave_requested_at, muted, profiles(display_name)')
+      .select('pair_id, profile_id, role, bond, last_daily_at, last_seen_at, last_feed_at, last_water_at, last_pet_at, leave_requested_at, muted, profiles(display_name, doodle_unlocked)')
       .eq('pair_id', pairId),
   ]);
   if (!pair || !state) return null;
@@ -98,6 +105,7 @@ export async function getPairBundle(pairId: string): Promise<PairBundle | null> 
     members: (members ?? []).map((m: any) => ({
       ...m,
       display_name: m.profiles?.display_name ?? null,
+      doodle_unlocked: !!m.profiles?.doodle_unlocked,
     })),
   };
 }
@@ -197,6 +205,56 @@ export async function applyCare(
   return data as ServerBixiState;
 }
 
+export interface RecentCareEvent {
+  kind: string;
+  isDaily: boolean;
+  at: number;
+}
+
+export async function fetchRecentCare(
+  pairId: string,
+  profileId: string,
+  limit = 4
+): Promise<RecentCareEvent[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('care_events')
+    .select('kind, is_daily, created_at')
+    .eq('pair_id', pairId)
+    .eq('profile_id', profileId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []).map((r: any) => ({
+    kind: r.kind,
+    isDaily: !!r.is_daily,
+    at: new Date(r.created_at).getTime(),
+  }));
+}
+
+export interface WeeklyCareSchedule {
+  weekStart: number;         // epoch ms when the current week began
+  nextRotationAt: number;    // epoch ms when the next reshuffle fires
+  careWeekSeq: number;       // monotonically increasing per rotation
+  assignments: Record<string, string | null>; // kind → profile_id (or null for shared)
+}
+
+/** Ensure this pair has a fresh weekly schedule, rotating it if a week has
+ *  elapsed. Always returns the current week's state — safe to call on every
+ *  app open. Server-side deterministic shuffle seeded by (pair_id, seq). */
+export async function weeklyCareSchedule(pairId: string): Promise<WeeklyCareSchedule | null> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('weekly_care_schedule', { p_pair: pairId });
+  if (error) throw error;
+  if (!data) return null;
+  return {
+    weekStart: new Date((data as any).week_start).getTime(),
+    nextRotationAt: new Date((data as any).next_rotation_at).getTime(),
+    careWeekSeq: Number((data as any).care_week_seq ?? 0),
+    assignments: (data as any).assignments ?? {},
+  };
+}
+
 export async function revive(pairId: string): Promise<ServerBixiState> {
   const sb = requireSupabase();
   const { data, error } = await sb.rpc('revive', { p_pair: pairId });
@@ -267,13 +325,57 @@ export interface Note {
 }
 export async function fetchNotes(pairId: string): Promise<Note[]> {
   const sb = requireSupabase();
+  // hidden_at is set the instant a report lands (migration 0049) — filter
+  // server-side so BOTH keepers stop seeing a flagged note immediately.
   const { data, error } = await sb
     .from('notes')
     .select('id,author_id,body,color,created_at')
     .eq('pair_id', pairId)
+    .is('hidden_at', null)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []) as Note[];
+}
+
+/** File a report against a note. Server-side (migration 0049): records the
+ * report, auto-hides the note, blocks self-reports and re-reports. */
+export async function reportNoteRpc(noteId: string, reason: string | null): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('report_note', { p_note_id: noteId, p_reason: reason });
+  if (error) throw error;
+}
+
+/* ── admin: note reports ── */
+export interface ReportRow {
+  report_id: string;
+  note_id: string;
+  note_body: string;
+  note_created_at: string;
+  note_hidden_at: string | null;
+  author_id: string;
+  author_name: string | null;
+  reporter_id: string;
+  reporter_name: string | null;
+  reason: string | null;
+  reported_at: string;
+  pair_id: string;
+  bixi_name: string | null;
+}
+export async function adminListReports(): Promise<ReportRow[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('admin_list_reports');
+  if (error) throw error;
+  return (data ?? []) as ReportRow[];
+}
+export async function adminDeleteNote(noteId: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('admin_delete_note', { p_note_id: noteId });
+  if (error) throw error;
+}
+export async function adminDismissReport(reportId: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('admin_dismiss_report', { p_report_id: reportId });
+  if (error) throw error;
 }
 /** rename the shared Bixi (server enforces once / 30 days). Throws 'rename_too_soon'. */
 export async function setBixiName(pairId: string, name: string): Promise<void> {
@@ -283,16 +385,101 @@ export async function setBixiName(pairId: string, name: string): Promise<void> {
 }
 
 /** switch the shared Bixi skin (Wardrobe). Server checks the 10-day-streak unlock
- * for 'upgraded'. Throws 'style_locked' if not yet earned. */
+ * for 'upgraded'. Throws 'style_locked' if not yet earned.
+ * @deprecated by the freemium pivot (migration 0050). Use `equipSkin` instead. */
 export async function setBixiStyle(pairId: string, style: string): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb.rpc('set_bixi_style', { p_pair: pairId, p_style: style });
   if (error) throw error;
 }
 
-export type GiftKind = 'hug' | 'flower';
+// ── Freemium skins (migration 0050) ──────────────────────────────────────────
+export interface SkinRpcResult {
+  ok: boolean;
+  already_owned?: boolean;
+  error?: 'not_enough_coins';
+  coins: number;
+  price?: number;
+  owned_skins: string[];
+  equipped_skin: string;
+}
+
+/** Buy a skin with coins. Server holds the price map (no client spoofing).
+ *  Idempotent when already owned — just equips, no charge. */
+export async function buySkin(pairId: string, key: string): Promise<SkinRpcResult> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('buy_skin', { p_pair_id: pairId, p_key: key });
+  if (error) throw error;
+  return data as SkinRpcResult;
+}
+
+/** Equip an already-owned skin ('original' is always allowed). */
+export async function equipSkin(pairId: string, key: string): Promise<SkinRpcResult> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('equip_skin', { p_pair_id: pairId, p_key: key });
+  if (error) throw error;
+  return data as SkinRpcResult;
+}
+
+// ── Care assignments + swap (chore-splitting mechanic) ────────────────────────
+export type CareKind = 'water' | 'feed' | 'pet' | 'shower' | 'books' | 'stretch' | 'scroll' | 'sun';
+export interface CareAssignments {
+  [kind: string]: string | null; // profile_id owner, or null if shared (only 'pet')
+}
+export interface SwapRequest {
+  id: string;
+  offered_kind: CareKind;
+  wanted_kind: CareKind;
+  created_at: string;
+  expires_at: string;
+  from_profile?: string; // present on incoming
+  to_profile?: string;   // present on outgoing
+}
+export interface CareState {
+  assignments: CareAssignments;
+  outgoing: SwapRequest | null; // MY pending outgoing request (max 1)
+  incoming: SwapRequest | null; // partner's pending request TO me (max 1)
+}
+
+export async function getCareState(pairId: string): Promise<CareState> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('get_care_state', { p_pair: pairId });
+  if (error) throw error;
+  const d = (data ?? {}) as { assignments?: CareAssignments; outgoing?: SwapRequest | null; incoming?: SwapRequest | null };
+  return {
+    assignments: d.assignments ?? {},
+    outgoing: d.outgoing ?? null,
+    incoming: d.incoming ?? null,
+  };
+}
+
+/** Create or edit MY pending swap request. Throws:
+ *  pet_shared_not_swappable | same_kind | you_do_not_own_offered
+ *  | partner_does_not_own_wanted | already_swapped_today */
+export async function requestOrEditSwap(pairId: string, offered: CareKind, wanted: CareKind): Promise<string> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('request_or_edit_swap', {
+    p_pair: pairId, p_offered: offered, p_wanted: wanted,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function respondSwap(requestId: string, accept: boolean): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('respond_swap', { p_request: requestId, p_accept: accept });
+  if (error) throw error;
+}
+
+export async function cancelSwap(requestId: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('cancel_swap', { p_request: requestId });
+  if (error) throw error;
+}
+
+export type GiftKind = 'hug' | 'flower' | 'bouquet';
 export interface GiftResult { ok: boolean; charged: 'free' | 'coins'; coins: number }
-export interface GiftState { coins: number; free_used: GiftKind[]; pending: GiftKind[]; sent_pending: boolean }
+export interface GiftState { coins: number; free_used: GiftKind[]; pending: GiftKind[]; sent_pending: boolean; sent_pending_kinds: GiftKind[] }
 
 /** send a gift (hug|flower) to the co-parent. Server enforces the 10-day unlock,
  * one-free-ever per user, then 5 shared coins, atomically.
@@ -353,6 +540,10 @@ export function subscribeToPair(pairId: string, onChange: () => void): RealtimeC
     .on('postgres_changes', { event: '*', schema: 'public', table: 'bixi_state', filter: `pair_id=eq.${pairId}` }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'pair_members', filter: `pair_id=eq.${pairId}` }, onChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'hugs', filter: `pair_id=eq.${pairId}` }, onChange)
+    // care assignments + swap requests: mirror any change so the rail greys/ungreys
+    // instantly on both phones and swap banners appear/dismiss without a manual pull.
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'care_assignments', filter: `pair_id=eq.${pairId}` }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'care_swap_requests', filter: `pair_id=eq.${pairId}` }, onChange)
     .subscribe();
 }
 
@@ -398,4 +589,99 @@ export function presenceForPair(
     if (status === 'SUBSCRIBED') void ch.track({ at: Date.now() });
   });
   return ch;
+}
+
+// ---------------------------------------------------------------------------
+// Doodles (send-and-forget drawings between coparents).
+// Feature unlocks per user for 200 coins from the shared wallet, one-time.
+// Sender draws → sends → recipient sees once → dismisses → row is deleted.
+// See migration 0050_doodles for schema + RPC definitions.
+// ---------------------------------------------------------------------------
+
+export type DoodleStrokes = { paths: { d: string; color: string; width: number }[] };
+export type PendingDoodle = { id: string; from_id: string; strokes: DoodleStrokes; created_at: string };
+
+export async function unlockDoodle(pairId: string): Promise<{ ok: boolean; coins: number | null; error: string | null }> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('unlock_doodle', { p_pair_id: pairId });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return { ok: !!row?.unlocked, coins: row?.coins ?? null, error: row?.error ?? null };
+}
+
+export async function sendDoodle(pairId: string, strokes: DoodleStrokes): Promise<{ id: string | null; error: string | null }> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('send_doodle', { p_pair_id: pairId, p_strokes: strokes });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return { id: row?.id ?? null, error: row?.error ?? null };
+}
+
+export async function fetchPendingDoodles(pairId: string): Promise<PendingDoodle[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('fetch_pending_doodles', { p_pair_id: pairId });
+  if (error) throw error;
+  return (data ?? []) as PendingDoodle[];
+}
+
+export async function markDoodleSeen(doodleId: string): Promise<boolean> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('mark_doodle_seen', { p_doodle_id: doodleId });
+  if (error) throw error;
+  return !!data;
+}
+
+// ---------------------------------------------------------------------------
+// Shared home doodle canvas (migration 0050_pair_doodles). Both coparents draw
+// on ONE canvas: strokes + stickers are jsonb blobs on `pair_doodles`, realtime
+// broadcasts every change, "clear" wipes both sides.
+// ---------------------------------------------------------------------------
+
+export type PairDoodleRow = {
+  paths: unknown;
+  stickers: unknown;
+  updated_by: string | null;
+  updated_at: string | null;
+};
+
+export async function getPairDoodle(): Promise<PairDoodleRow | null> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('get_pair_doodle_v1');
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return (row as PairDoodleRow | undefined) ?? null;
+}
+
+export async function upsertPairDoodle(paths: unknown, stickers: unknown): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('upsert_pair_doodle_v1', {
+    p_paths: paths ?? [],
+    p_stickers: stickers ?? [],
+  });
+  if (error) throw error;
+}
+
+export async function clearPairDoodle(): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('clear_pair_doodle_v1');
+  if (error) throw error;
+}
+
+let _doodleChannelSeq = 0;
+export function subscribeToPairDoodle(
+  pairId: string,
+  onChange: (row: PairDoodleRow) => void
+): RealtimeChannel {
+  const sb = requireSupabase();
+  return sb
+    .channel(`doodle:${pairId}:${++_doodleChannelSeq}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'pair_doodles', filter: `pair_id=eq.${pairId}` },
+      (payload) => {
+        const row = (payload.new as PairDoodleRow | null) ?? (payload.old as PairDoodleRow | null);
+        if (row) onChange(row);
+      }
+    )
+    .subscribe();
 }

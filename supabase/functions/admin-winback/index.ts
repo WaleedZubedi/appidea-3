@@ -9,12 +9,16 @@ const CRON_SECRET = '8c5f44b3eaeb67e270fc3dc8df00698952d54a629e2f8fd3';
 
 interface Row { profile_id: string; push_token: string | null; bixi_name: string | null; }
 
+// NO emojis (production copy).
 const WINBACK = [
-  '{name} misses you so much 🥺 he keeps waiting by the door — come home?',
-  '{name} needs you 💛 it got so quiet without you… come back?',
-  '{name} hasn’t been the same without you 🥺 come see him?',
-  '{name} keeps checking the door for you 🌱 he really misses you — come home?',
-  '{name} left your spot warm 💛 he misses you and needs you — come back?',
+  '{name} misses you so much. he keeps waiting by the door - come home?',
+  '{name} needs you. it got so quiet without you... come back?',
+  '{name} hasn’t been the same without you. come see him?',
+  '{name} keeps checking the door for you. he really misses you - come home?',
+  '{name} left your spot warm. he misses you and needs you - come back?',
+  '{name} has been daydreaming about the day you come back.',
+  '{name} kept a little corner just the way you left it. come see him?',
+  '{name} still remembers exactly how you like to say hello.',
 ];
 
 function pick(seed: string, name: string): string {

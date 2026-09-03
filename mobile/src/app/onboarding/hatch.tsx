@@ -10,6 +10,8 @@ import { actHatch } from '@/game/actions';
 import { track } from '@/lib/analytics';
 import type { Mode, RelationshipKind } from '@/game/types';
 import { successHaptic, tapHaptic } from '@/lib/haptics';
+import { requireSupabase } from '@/lib/supabase';
+import { hydrate } from '@/game/sync';
 
 // tap progression: closed → a few cracks → hatched
 const FRAMES = [
@@ -23,7 +25,7 @@ const ACCENT = '#f0895f';
 
 export default function Hatch() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ mode?: string; kind?: string; name?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; kind?: string; name?: string; myName?: string }>();
 
   const [taps, setTaps] = useState(0);
   const [hatched, setHatched] = useState(false);
@@ -46,9 +48,20 @@ export default function Hatch() {
     setErr(null);
     setHatched(true);
     const kind = (params.kind ? params.kind : null) as RelationshipKind;
-    hatchPromise.current = actHatch(mode, params.name ?? '', kind).then(() =>
-      track('bixi_hatched', { mode })
-    );
+    const myName = params.myName?.trim();
+    hatchPromise.current = actHatch(mode, params.name ?? '', kind)
+      .then(async () => {
+        // Persist "what should Bixi call you" as the keeper's display_name so
+        // it flows into every UI surface (last-seen pill, presence pill, notes,
+        // pair member list). Best-effort — never block the hatch on it.
+        if (myName) {
+          try {
+            await requireSupabase().rpc('set_display_name', { p_name: myName });
+            await hydrate().catch(() => {});
+          } catch {}
+        }
+      })
+      .then(() => track('bixi_hatched', { mode }));
   };
 
   const goHome = async () => {
@@ -106,7 +119,7 @@ export default function Hatch() {
 
           {!hatched ? (
             <>
-              <Text style={styles.sub} pointerEvents="none">Give him a few gentle taps to wake him up.</Text>
+              <Text style={styles.sub} pointerEvents="none">Give them a few gentle taps to wake them up.</Text>
               <View style={styles.dots} pointerEvents="none">
                 {Array.from({ length: TAPS_TO_HATCH }).map((_, i) => (
                   <View key={i} style={[styles.dot, i < taps && styles.dotOn]} />

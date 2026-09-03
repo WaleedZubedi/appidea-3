@@ -20,6 +20,11 @@ export const EAS_PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? '';
 export const REVENUECAT_APPLE_KEY =
   process.env.EXPO_PUBLIC_REVENUECAT_APPLE_KEY ?? 'appl_ebWxpLgMXvNueQaZJgrXIOmVVbH';
 
+/** RevenueCat public SDK key (Google Play). Same public/safe-to-ship class as
+ * the Apple key. Used on Android via Play Billing. */
+export const REVENUECAT_GOOGLE_KEY =
+  process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_KEY ?? 'goog_cEmDGTKSiXCELtpwaRwTMeLNobC';
+
 /**
  * Show the floating dev tools (admin panel / reset). On in local dev and in any
  * build where EXPO_PUBLIC_DEV_TOOLS=1 (set for the preview profile in eas.json).
@@ -29,7 +34,7 @@ export const DEV_TOOLS = __DEV__ || process.env.EXPO_PUBLIC_DEV_TOOLS === '1';
 
 /** Show the "Continue with Google" button. Flip to true once the Google
  * provider + Google Cloud OAuth client are configured. Apple is separate. */
-export const GOOGLE_SIGNIN = false;
+export const GOOGLE_SIGNIN = true;
 
 /**
  * PostHog analytics. The key is a PUBLIC, write-only project key - safe to ship

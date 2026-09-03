@@ -15,6 +15,12 @@ export const fonts = {
 
   monoRegular: 'IBMPlexMono_400Regular',
   mono: 'IBMPlexMono_500Medium',
+
+  // Fredoka Soft — rounded, playful, friendly. Used by the Accessories V2
+  // design system (titles semibold, body regular, tags/buttons medium).
+  fredoka: 'Fredoka_400Regular',
+  fredokaMedium: 'Fredoka_500Medium',
+  fredokaSemibold: 'Fredoka_600SemiBold',
 } as const;
 
 export const radius = {

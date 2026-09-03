@@ -1,3 +1,5 @@
+import { BlurView } from '@/ui/BlurShim';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -7,7 +9,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
 
 import { fonts } from '@/theme';
-import { HOUR, STAGE_META, deriveMoodState, driftedKeepers, modeOf, stageForStreak } from '@/game/engine';
+import { HOUR, deriveMoodState, driftedKeepers, modeOf } from '@/game/engine';
+import { MotiView } from 'moti';
 import { useBixi } from '@/game/store';
 import { BixiGuide } from '@/ui/BixiGuide';
 import { BixiHero } from '@/ui/BixiHero';
@@ -16,16 +19,19 @@ import { GiftDelivery } from '@/ui/GiftDelivery';
 const COIN_IMG = require('../../../assets/images/coin.png');
 import { NotifPanel, type Alert as NotifAlert } from '@/ui/NotifPanel';
 import { GlowNote } from '@/ui/GlowNote';
+import { HomeDoodleOverlay } from '@/ui/HomeDoodleOverlay';
+import { PaintBrushIcon } from 'phosphor-react-native';
+import { ScheduleSheet, type ScheduleTile } from '@/ui/ScheduleSheet';
 import { actBothHere, actCare, actClaim, actInvite, actRevive } from '@/game/actions';
 import { subscribe } from '@/game/sync';
-import { invitePreview, markGiftsDelivered, presenceForPair, reactionChannel, sendGift, type GiftKind, type InvitePreview } from '@/lib/api';
+import { cancelSwap, fetchRecentCare, invitePreview, markGiftsDelivered, presenceForPair, reactionChannel, requestOrEditSwap, respondSwap, sendGift, unlockDoodle, weeklyCareSchedule, type GiftKind, type InvitePreview, type RecentCareEvent } from '@/lib/api';
 import { IS_ONLINE, UNIVERSAL_LINK_HOST } from '@/lib/config';
 import { enableNotifications, notifStatus } from '@/lib/push';
 import { track } from '@/lib/analytics';
 import { useAuth } from '@/lib/session';
 import { successHaptic, tapHaptic } from '@/lib/haptics';
 import type { MoodState } from '@/game/types';
-import { IC, ShowerIcon, BooksIcon, StretchIcon, ScrollIcon, SunIcon } from '@/ui/actionIcon';
+import { ACTION_COLOR, IC, ShowerIcon, BooksIcon, StretchIcon, ScrollIcon, SunIcon } from '@/ui/actionIcon';
 
 const BG = '#181009';
 const CREAM = '#f5efe3';
@@ -77,6 +83,56 @@ const DORMANT_LOCKED = [
   'not today. i’m sorry.', 'too tired… feed me first?', 'i just want to sleep.', 'later… i promise.',
   'i can’t move right now.', 'please… food and water.',
 ];
+// what Bixi says when a KEEPER-OWNED action is still on cooldown (their tap
+// won't fire). Voiced as Bixi, so it feels like the pet is talking, not the
+// UI. One bucket per kind; nextLine() rotates through variants without repeats.
+const COOLDOWN_LINES: Record<string, string[]> = {
+  feed: [
+    'i just ate. maybe in a bit?', 'my tummy is still full.', 'no more food yet, i promise i’m okay.',
+    'save some for later, yeah?', 'i couldn’t eat another bite.',
+  ],
+  water: [
+    'still sipping the last one.', 'i’m all hydrated, thank you.', 'save the water for later?',
+    'my bottle’s still full.', 'not thirsty right now.',
+  ],
+  pet: [
+    'you already petted me!', 'still feeling warm from the last one.', 'i’m all cozy, come back soon?',
+    'my heart’s full for the moment.', 'let it linger a bit.',
+  ],
+  shower: [
+    'i’m sparkly clean already.', 'no more water yet, i just dried off!', 'still smell like sunshine.',
+    'i just took one, silly.', 'maybe later, i’m fresh.',
+  ],
+  books: [
+    'we’re mid-chapter, remember?', 'let the last story sink in first.', 'my little brain needs a break.',
+    'save the next page for later?', 'i’m still thinking about that one.',
+  ],
+  scroll: [
+    'my eyes are tired from scrolling.', 'let’s take a break from the screen.', 'no more feed for a bit?',
+    'my brain’s a little full.', 'we just scrolled, silly.',
+  ],
+  stretch: [
+    'i’m already limber, thank you.', 'still warm from the last stretch.', 'give me a minute to un-noodle.',
+    'no more yoga for now.', 'my legs need a rest.',
+  ],
+  sun: [
+    'i’m all soaked with sun.', 'a little more shade first?', 'come back when the sun moves.',
+    'my leaves are toasty.', 'no more sunbathing yet.',
+  ],
+};
+// how to phrase each action as a verb Bixi does WITH the keeper — used by the
+// swap panel ("you'll {verb} {bixiName}"). Kept in one place so the copy
+// stays consistent everywhere.
+const ACTION_VERB: Record<string, string> = {
+  feed: 'feed',
+  water: 'water',
+  pet: 'pet',
+  shower: 'shower',
+  books: 'read with',
+  scroll: 'scroll with',
+  stretch: 'stretch with',
+  sun: 'sun with',
+};
 // what he says when BOTH keepers are here at once - shown only when he's happy
 const BOTH_HERE_LINES = [
   'you’re both here! best day 🌟', 'my two favorite people, together.', 'everyone’s home - i’m so happy!',
@@ -115,14 +171,22 @@ const FLOWER_GIFT_LINES = [
   '{sender} wanted me to bring you a flower 🌸',
   '{sender} is thinking of you - this is from them 🌷',
 ];
-// shown when 2+ gifts are waiting (they arrive one after another) - Bixi marvels
-// at how much the sender is thinking of them.
-const MULTI_GIFT_LINES = [
-  '{sender} really can’t stop thinking about you',
-  '{sender} sent another one - they adore you',
-  'one more from {sender}… they really think about you',
-  '{sender} keeps sending - you’re on their mind',
-  'again? {sender} is so full of you right now',
+const BOUQUET_GIFT_LINES = [
+  '{sender} gathered a whole bouquet just for you 💐',
+  '{sender} sent this bouquet - {me} you have to see it 💐',
+  '{sender} said one flower wasn’t enough for you 💐',
+  '{sender} brought the whole garden for you 🌷🌸🌹',
+  '{sender} picked every one of these for you 💐',
+];
+// One-shot bubble that fires BEFORE the delivery queue when 2+ gifts are
+// waiting. Sets the tone ("they were really thinking of you") so the queue
+// itself just uses each gift's normal per-kind line, back to back.
+const MULTI_INTRO_LINES = [
+  '{sender} was thinking about you a LOT today haha',
+  '{sender} really couldn’t stop themselves 😅',
+  '{sender} sent a whole bunch, they really adore you',
+  '{sender} was feeling extra, they piled it on haha',
+  'wow, {sender} really really loves you today 💕',
 ];
 // shown once when a keeper returns after a real absence (>24h). longing + needs
 // them - the in-app half of the "missed you" nudge. no blame, just pull.
@@ -134,8 +198,140 @@ const WELCOME_BACK_LINES = [
   'i was scared you weren’t coming back… i need you here, you know? 🌱',
   'finally 🥹 i missed you more than i can say. don’t go far again?',
 ];
+// Once per calendar day, a warm little hello - a tiny reason to open the app.
+// Rendered as a SPECIAL bubble (coloured border + soft glow, colour rotates
+// per calendar day). Kept short so the bubble reads instantly, warm without
+// being saccharine.
+// FIRST LOVE DAY (Sept 19) — overrides the daily hello for that single day.
+// Warm, action-oriented, no em dashes.
+const FIRST_LOVE_LINES = [
+  'psst. september 19th is first love day. surprise them with a flower.',
+  'first love day today. send a little something? a flower would land perfectly.',
+  "today's about love. a flower, a note, or a kind word. pick one, don't overthink.",
+  "it's first love day. a flower does the whole job. i'll wait right here.",
+  "first love day. today's the day to be the softer one first.",
+  "today's first love day. gift a flower, leave a note, hug longer than usual.",
+  "it's first love day. one small gesture. that's the whole assignment.",
+  "first love day. show up for them today. a flower's a good starting move.",
+  'pssst. september 19. first love day. don’t let it pass quiet.',
+  "it's first love day. even a note counts. even a tiny one.",
+];
+
+const DAILY_HELLO_LINES = [
+  'good to see you again 🌱',
+  'it’s going to be a good day',
+  'welcome back, friend',
+  'the sun kept your spot warm ☀️',
+  'was hoping you’d stop by',
+  'hi hi hi 🌱',
+  'the world’s a bit warmer when you’re here',
+  'been thinking about you',
+  'today looks brighter already',
+  'you made it. that’s the hard part',
+  'proud of you for showing up',
+  'saved the cozy corner for you',
+  'i had a good feeling today',
+  'perfect timing, as always',
+  'little sprout says hi 🌱',
+  'take a breath, you’re here now',
+  'today’s a fresh page',
+  'so glad you came by',
+  'i counted the hours 💛',
+  'the tea’s still warm ☕',
+  'let’s make it a slow, nice day',
+  'the birds mentioned you this morning',
+  'i saw the sun and thought of you',
+  'okay - now it feels like home',
+  'good morning, sweet one',
+  'you brought the light with you',
+  'a little day, a little you 🌱',
+  'this is the best part of my day',
+  'new day, hope it’s a warm one',
+  'a soft start for a soft heart',
+  'you smell like sunshine today',
+  'the leaves waved hello for me',
+  'today feels kind, doesn’t it',
+  'let’s take today gently',
+  'you are exactly on time',
+  'a little wind, a little you 🌿',
+  'you always know when to visit',
+  'i missed the sound of you',
+  'the day picked up when you did',
+  'wishing you a slow, sweet day',
+  'saw a butterfly - thought of you 🦋',
+  'you’re my favorite kind of day',
+  'the little sprout perked up when you came',
+  'here’s to a soft, gentle today',
+  'i hope your heart is easy today',
+  'today can be however you want',
+  'nothing’s missing now that you’re here',
+  'a warm hello for a warm heart',
+  'i saved a whole cloud for you ☁️',
+  'the day feels friendlier with you in it',
+  'you brought the good weather with you',
+  'a little smile from me to you',
+  'thanks for coming back to me',
+  'we’ll do today together, okay?',
+  'i had a dream about you last night 🌙',
+  'you look like good news',
+];
+// Border + glow colours the daily hello cycles through, one per calendar day.
+// Warm palette that reads clean against the cream bubble fill.
+const SPECIAL_BUBBLE_COLORS = [
+  '#f0895f', // accent orange
+  '#7fc07a', // leaf green
+  '#e8a3c4', // pink
+  '#a877f5', // purple
+  '#5a94c9', // deep blue
+  '#d99a3a', // amber
+  '#68b7a0', // sage
+];
+function specialColorForToday(now: number): string {
+  const dayIdx = Math.floor(now / (24 * 60 * 60 * 1000));
+  return SPECIAL_BUBBLE_COLORS[Math.abs(dayIdx) % SPECIAL_BUBBLE_COLORS.length];
+}
 // shuffle-bag per bucket: hands out every line once before reshuffling → feels fresh, still reuses
 const _bags: Record<string, number[]> = {};
+/** Trim a display name to first word (drops email fragments like "waleed email"),
+ * capped at 10 chars so the pill under the mood card fits on iPhone X width. */
+function shortName(name: string | null | undefined): string {
+  if (!name) return 'them';
+  const first = name.trim().split(/\s+/)[0] ?? name;
+  return first.length > 10 ? `${first.slice(0, 10)}…` : first;
+}
+
+/** First letter of a display name, uppercased. Empty → "?". */
+function initialFor(name: string | null | undefined): string {
+  const s = (name ?? '').trim();
+  return s ? s[0].toUpperCase() : '?';
+}
+
+/** Deterministic warm-palette color for the avatar circle, keyed on the name so
+ * it stays stable across sessions. Ten curated hues (all readable on the dark bg). */
+function avatarColor(name: string | null | undefined): string {
+  const palette = ['#e090b5', '#e0a94a', '#7fc07a', '#63a9d6', '#f0895f', '#c9a2e0', '#5cc0b4', '#e07a5f', '#8fcf9a', '#7fa8d0'];
+  const s = (name ?? '').trim();
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return palette[h % palette.length];
+}
+
+/** Compact human-readable "last seen" — "just now" / "5m ago" / "3h ago" /
+ * "yesterday" / "3d ago" / "a while ago". `at` is epoch ms; null → 'a while ago'. */
+function formatLastSeen(at: number | null | undefined, now: number): string {
+  if (at == null) return 'a while ago';
+  const secs = Math.max(0, Math.floor((now - at) / 1000));
+  if (secs < 60) return 'just now';
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days}d ago`;
+  return 'a while ago';
+}
+
 function nextLine(bucket: string, arr: string[]): string {
   if (!arr || arr.length === 0) return '';
   if (arr.length === 1) return arr[0];
@@ -335,11 +531,15 @@ type ActionDef = {
   img?: number; Icon?: ComponentType<{ size?: number; color?: string }>;
 };
 const ACTIONS: ActionDef[] = [
+  // Pet is shared (neither keeper owns it) so it sits at the very top of
+  // the left rail as action #1 for BOTH parents. Anchoring it here keeps
+  // the "always tappable" action instantly reachable regardless of the
+  // weekly rotation.
+  { key: 'pet', label: 'Pet', tint: '#e090b5', side: 'left', metric: 'bond', img: IC.heart },
   { key: 'water', label: 'Water', tint: '#63a9d6', side: 'left', metric: 'water', img: IC.water },
   { key: 'feed', label: 'Feed', tint: '#e0a94a', side: 'left', metric: 'feed', img: IC.feed },
-  { key: 'books', label: 'Read', tint: READ, side: 'left', metric: 'bond', Icon: BooksIcon },
-  { key: 'scroll', label: 'Scroll', tint: SCROLL, side: 'left', metric: 'bond', Icon: ScrollIcon },
-  { key: 'pet', label: 'Pet', tint: '#e090b5', side: 'right', metric: 'bond', img: IC.heart },
+  { key: 'books', label: 'Storytime', tint: READ, side: 'left', metric: 'bond', Icon: BooksIcon },
+  { key: 'scroll', label: 'Scroll', tint: SCROLL, side: 'right', metric: 'bond', Icon: ScrollIcon },
   { key: 'shower', label: 'Shower', tint: SHOWER, side: 'right', metric: 'bond', Icon: ShowerIcon },
   { key: 'stretch', label: 'Stretch', tint: STRETCH, side: 'right', metric: 'bond', Icon: StretchIcon },
   { key: 'sun', label: 'Sun', tint: SUN, side: 'right', metric: 'bond', Icon: SunIcon },
@@ -352,36 +552,50 @@ function renderActionIcon(a: ActionDef, size = 24) {
 
 // a single gift in the delivery queue. `id` forces a fresh cinematic per gift.
 type GiftItem = { id: number; kind: GiftKind; line: string };
+type GiftBoot = { intro: string | null; items: GiftItem[] };
 let _giftSeq = 0;
 
-// build the delivery queue from a list of waiting gift kinds. The first plays
-// with its normal line; any extras (they arrive one after another) get a
-// "{sender} really thinks about you" line so back-to-back gifts feel special.
-function buildGiftItems(kinds: GiftKind[]): GiftItem[] {
+// Build the delivery queue from waiting gifts. Every item uses its NORMAL
+// per-kind line (no more "sender keeps sending" per-gift lines). When there
+// are 2+ gifts, an `intro` bubble fires first ("{sender} was thinking about
+// you a LOT haha") so the batch feels special without the queue itself
+// interrupting each gift with meta commentary.
+function buildGiftBoot(kinds: GiftKind[]): GiftBoot {
   const st = useBixi.getState();
   const cap = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
   const self = st.keepers.find((k) => k.isSelf);
   const partner = st.keepers.find((k) => !k.isSelf);
   const me = cap(self?.name && self.name !== 'You' && self.name !== 'Your person' ? self.name : '') || 'friend';
   const sender = cap(partner?.name && partner.name !== 'Your person' ? partner.name : '') || 'Your person';
-  return kinds.map((kind, i) => {
-    const line = i === 0
-      ? nextLine(kind === 'flower' ? 'gift:flower' : 'gift:hug', kind === 'flower' ? FLOWER_GIFT_LINES : HUG_GIFT_LINES)
-      : nextLine('gift:multi', MULTI_GIFT_LINES);
-    return {
-      id: ++_giftSeq, kind,
-      line: line.replace(/\{sender\}/g, sender).replace(/\{me\}/g, me),
-    };
+  const items = kinds.map((kind) => {
+    const linePool =
+      kind === 'flower'  ? FLOWER_GIFT_LINES  :
+      kind === 'bouquet' ? BOUQUET_GIFT_LINES :
+      HUG_GIFT_LINES;
+    const lineTag =
+      kind === 'flower'  ? 'gift:flower'  :
+      kind === 'bouquet' ? 'gift:bouquet' :
+      'gift:hug';
+    const line = nextLine(lineTag, linePool)
+      .replace(/\{sender\}/g, sender)
+      .replace(/\{me\}/g, me);
+    return { id: ++_giftSeq, kind, line };
   });
+  const intro = kinds.length > 1
+    ? nextLine('gift:multi-intro', MULTI_INTRO_LINES)
+        .replace(/\{sender\}/g, sender)
+        .replace(/\{me\}/g, me)
+    : null;
+  return { intro, items };
 }
 
-// compute the waiting-gift queue from the CURRENT store (already hydrated during
-// the splash) so a pending gift plays on the very first frame - the recipient
-// never sees idle Bixi first.
-function initialGiftQueue(): GiftItem[] {
-  if (!IS_ONLINE) return [];
+// compute the waiting-gift boot from the CURRENT store (already hydrated
+// during splash) so a pending gift plays on the very first frame - the
+// recipient never sees idle Bixi first.
+function initialGiftBoot(): GiftBoot {
+  if (!IS_ONLINE) return { intro: null, items: [] };
   const kinds = (useBixi.getState().pendingGifts ?? []) as GiftKind[];
-  return kinds.length ? buildGiftItems(kinds) : [];
+  return kinds.length ? buildGiftBoot(kinds) : { intro: null, items: [] };
 }
 
 export default function Home() {
@@ -402,16 +616,29 @@ export default function Home() {
   const [joinErr, setJoinErr] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [doodleMode, setDoodleMode] = useState(false);
+  // custom glass modal for the doodle unlock. `kind` chooses between the buy
+  // prompt and the not-enough-coins error, both in the same sheet.
+  const [doodleBuyModal, setDoodleBuyModal] = useState<{ kind: 'buy' | 'need_more'; busy?: boolean; err?: string | null } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [streakOpen, setStreakOpen] = useState(false);
   const [reaction, setReaction] = useState<{ key: string; at: number } | null>(null);
-  const [dialog, setDialog] = useState<{ text: string; at: number } | null>(null);
-  const showDialog = (text: string) => setDialog({ text, at: Date.now() });
-  // full-screen gift delivery cinematic - a queue so back-to-back gifts play one
-  // after another. `giftOverlay` is the one showing now; the rest wait in the ref.
-  const [giftBoot] = useState(() => initialGiftQueue());
-  const [giftOverlay, setGiftOverlay] = useState<GiftItem | null>(() => giftBoot[0] ?? null);
-  const giftQueue = useRef<GiftItem[]>(giftBoot.slice(1));
+  const [dialog, setDialog] = useState<{ text: string; at: number; variant?: 'normal' | 'special'; color?: string } | null>(null);
+  const showDialog = (text: string, variant: 'normal' | 'special' = 'normal', color?: string) =>
+    setDialog({ text, at: Date.now(), variant, color });
+  // ref of the CURRENT dialog so effects (e.g. daily-hello timer) can check
+  // whether a bubble is on screen right now without capturing stale state.
+  const dialogRef = useRef(dialog);
+  useEffect(() => { dialogRef.current = dialog; }, [dialog]);
+  // full-screen gift delivery cinematic - a queue so back-to-back gifts play
+  // one after another. When 2+ gifts arrive, a one-shot intro bubble fires
+  // FIRST (see the effect below), then the queue starts. `giftOverlay` is the
+  // one showing now; the rest wait in the ref.
+  const [giftBoot] = useState(() => initialGiftBoot());
+  const [giftOverlay, setGiftOverlay] = useState<GiftItem | null>(
+    () => (giftBoot.intro ? null : (giftBoot.items[0] ?? null))
+  );
+  const giftQueue = useRef<GiftItem[]>(giftBoot.intro ? giftBoot.items : giftBoot.items.slice(1));
   // reaction relay: my ritual / care / arrival also play on my partner's phone
   const reactSend = useRef<((key: string) => void) | null>(null);
   const lastArrivalAt = useRef(0);
@@ -422,10 +649,9 @@ export default function Home() {
     const t = Date.now();
     if (t - lastArrivalAt.current < 10000) return;
     lastArrivalAt.current = t;
-    const m = deriveMoodState(useBixi.getState(), Date.now());
-    // acknowledge both keepers with a warm bubble - NO dance clip (all skins)
-    showDialog(nextLine(m === 'content' || m === 'thriving' ? 'happy:arrival' : 'sad:arrival',
-      m === 'content' || m === 'thriving' ? BOTH_HERE_LINES : BOTH_HERE_SAD_LINES));
+    // ANDROID: sad arrival line disabled per Waleed — always warm/happy welcome.
+    void deriveMoodState;
+    showDialog(nextLine('happy:arrival', BOTH_HERE_LINES));
   };
   const onIncomingCue = (key: string) => {
     if (key === 'arrival') { fireArrival(); return; }
@@ -438,7 +664,7 @@ export default function Home() {
   const partner = s.keepers.find((k) => !k.isSelf);
   const moodState = deriveMoodState(s, now);
   const pill = STATE_PILL[moodState];
-  const isDormant = moodState === 'dormant';
+  const isDormant = false; // ANDROID: dormant state disabled per Waleed — no locked actions, no "fading" tagline.
   const moodPct = Math.max(0, Math.min(100, s.mood));
   const moodPulse = useRef(new Animated.Value(0)).current;
   const bumpMood = () => {
@@ -449,6 +675,32 @@ export default function Home() {
     ]).start();
   };
   const selfId = self?.id ?? 'self';
+
+  // Expandable partner activity — tap the "last seen" line to reveal the
+  // last few things they did (fed, watered, hugs, etc.). Fetched lazily on
+  // first expand, then cached until the partner or pair changes.
+  const [recentOpen, setRecentOpen] = useState(false);
+  const [recent, setRecent] = useState<RecentCareEvent[] | null>(null);
+  const [recentLoading, setRecentLoading] = useState(false);
+  const partnerId = partner?.id;
+  useEffect(() => {
+    // Invalidate cache when the partner or pair changes.
+    setRecent(null);
+    setRecentOpen(false);
+  }, [partnerId, s.pairId]);
+  const toggleRecent = () => {
+    tapHaptic();
+    const next = !recentOpen;
+    setRecentOpen(next);
+    if (next && recent == null && !recentLoading && s.pairId && partnerId) {
+      setRecentLoading(true);
+      fetchRecentCare(s.pairId, partnerId, 4)
+        .then((r) => setRecent(r))
+        .catch(() => setRecent([]))
+        .finally(() => setRecentLoading(false));
+    }
+  };
+
   const authUid = useAuth((st) => st.userId);
   const vipUser = !!authUid && VIP_UIDS.has(authUid); // cosmetic name flourish, me only
   // the VIP tulip gently leans + sways against the name, like it's resting on it
@@ -465,16 +717,44 @@ export default function Home() {
     return () => loop.stop();
   }, [vipUser, tulipSway]);
 
-  const stage = STAGE_META[stageForStreak(s.streak, paired)];
   const day = s.createdAt ? Math.floor((now - s.createdAt) / (24 * HOUR)) + 1 : 1;
-  // progress toward the next growth milestone (mirrors the Growth tab) - drives
-  // the little bar under the "Day · stage" footer.
-  const MILESTONE_STREAKS = [0, 2, 15, 30, 60, 90, 120, 150, 180, 365];
-  const prevMilestone = MILESTONE_STREAKS.filter((m) => s.bestStreak >= m).pop() ?? 0;
-  const nextMilestone = MILESTONE_STREAKS.find((m) => s.bestStreak < m) ?? null;
-  const growthProg = nextMilestone
-    ? Math.max(0, Math.min(1, (s.streak - prevMilestone) / (nextMilestone - prevMilestone)))
-    : 1;
+  // Freemium pivot: skin is chosen in the Accessories shop, not driven by streak.
+  // The old SKIN_TIERS auto-upgrade + GROW_LINES bubble were removed here.
+
+  // Weekly care schedule: on open (once per pair change), ask the server to
+  // (re)shuffle if a week has passed and refresh assignments. If it returns a
+  // higher sequence than we've shown, pop the full-screen schedule sheet.
+  const [showSchedule, setShowSchedule] = useState(false);
+  // Fires at most ONCE per Home lifetime — so `paired` flipping mid-session
+  // (co-parent joins, sync race) can't re-pop the sheet after the user
+  // dismissed it. React state resets on cold start, so "once per lifetime"
+  // ≈ "once per launch" — matches the product requirement.
+  const shownThisMount = useRef(false);
+  useEffect(() => {
+    if (!s.pairId || !paired) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const w = await weeklyCareSchedule(s.pairId!);
+        if (!w || cancelled) return;
+        useBixi.setState({
+          careAssignments: w.assignments,
+          weeklyRotationAt: w.nextRotationAt,
+          weeklyCareSeq: w.careWeekSeq,
+        });
+        // Once per mount, unless the user opted out via "don't show again".
+        if (!shownThisMount.current && !useBixi.getState().hideWeeklyScheduleSheet) {
+          shownThisMount.current = true;
+          setShowSchedule(true);
+        }
+      } catch {
+        // silent: fall back to whatever assignments the normal sync loaded
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.pairId, paired]);
+
   const partnerName = partner?.name && partner.name !== 'Your person' ? partner.name : 'your person';
   const partnerLabel = partnerName === 'your person'
     ? 'your person'
@@ -520,15 +800,30 @@ export default function Home() {
   const rawName = self?.name && self.name !== 'You' && self.name !== 'Your person' ? self.name : '';
   const myName = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1) : 'friend';
 
-  // per-action 60-min cooldown → minutes remaining (0 = ready). Tracked per
+  // per-action 3-hour cooldown → minutes remaining (0 = ready). Tracked per
   // device since cooldowns are per-keeper.
-  const COOLDOWN_MS = 60 * 60 * 1000;
+  const COOLDOWN_MS = 3 * 60 * 60 * 1000;
   const lockFor = (kind: string) => {
     const t = s.actionAt?.[kind];
     return t ? Math.max(0, Math.ceil((t + COOLDOWN_MS - now) / 60000)) : 0;
   };
+  // Raw meter health (0-100). Drives the FILL of the meter bar (visual state
+  // of feed/water/bond). Unchanged from before.
   const metricValue = (a: ActionDef) =>
     a.metric === 'feed' ? s.feed : a.metric === 'water' ? s.water : (self?.bond ?? 0);
+  // Mood contribution from this specific action (integer mood points, 0..~30).
+  //   mood = 0.30·feed + 0.30·water + 0.40·bond
+  const BOND_ACTION_COUNT = ACTIONS.filter((a) => a.metric === 'bond').length; // 6
+  const moodContribution = (a: ActionDef): number => {
+    const raw = metricValue(a);
+    if (a.metric === 'feed') return Math.round(0.30 * raw);
+    if (a.metric === 'water') return Math.round(0.30 * raw);
+    return Math.round((0.40 / BOND_ACTION_COUNT) * raw); // bond
+  };
+  const moodMax = (a: ActionDef): number => {
+    if (a.metric === 'feed' || a.metric === 'water') return 30;
+    return Math.round(40 / BOND_ACTION_COUNT); // ≈ 7
+  };
   const openAction = ACTIONS.find((a) => a.key === openPanel) ?? null;
   // keep the action mounted through its close animation (openPanel clears first)
   const [panelAction, setPanelAction] = useState<ActionDef | null>(null);
@@ -579,25 +874,84 @@ export default function Home() {
   }, [paired, s.bixiName]);
 
   // a gift is waiting → play it on open, mark delivered, offer one back in kind.
-  const giftShown = useRef(!!giftOverlay); // may already be set on the first frame
+  // Ref is true once the boot queue has fired OR an intro is queued up to fire.
+  const giftShown = useRef(!!giftOverlay || !!giftBoot.intro);
+  // Delay before the cinematic starts, so the intro bubble finishes reading.
+  // Matches the special-bubble hold in DialogBubble (4200ms) plus its exit anim.
+  const MULTI_INTRO_DELAY = 4600;
   // if the first-frame overlay fired, run its side-effects (mark delivered / clear) once
   useEffect(() => {
-    if (giftOverlay && IS_ONLINE && s.pairId) {
+    if ((giftOverlay || giftBoot.intro) && IS_ONLINE && s.pairId) {
       void markGiftsDelivered(s.pairId).catch(() => {});
       useBixi.setState({ pendingGifts: [] });
+    }
+    // If we booted with an intro, show it now and defer the cinematic.
+    if (giftBoot.intro) {
+      showDialog(giftBoot.intro, 'special', '#e090b5');
+      const t = setTimeout(() => {
+        const next = giftQueue.current.shift() ?? null;
+        setGiftOverlay(next);
+      }, MULTI_INTRO_DELAY);
+      return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (!IS_ONLINE || !s.pairId || s.pendingGifts.length === 0 || giftShown.current) return;
     giftShown.current = true;
-    const items = buildGiftItems(s.pendingGifts as GiftKind[]); // every waiting gift, in order
+    const boot = buildGiftBoot(s.pendingGifts as GiftKind[]);
     void markGiftsDelivered(s.pairId).catch(() => {});
     useBixi.setState({ pendingGifts: [] });
-    setGiftOverlay(items[0] ?? null);           // play the first
-    giftQueue.current = items.slice(1);         // the rest queue up behind it
+    if (boot.intro) {
+      // Multi-gift: fire the intro bubble on the home screen, then start the
+      // cinematic queue after the bubble reads. All items play back-to-back
+      // with their normal per-kind lines.
+      showDialog(boot.intro, 'special', '#e090b5');
+      giftQueue.current = boot.items;
+      setTimeout(() => {
+        const next = giftQueue.current.shift() ?? null;
+        setGiftOverlay(next);
+      }, MULTI_INTRO_DELAY);
+    } else {
+      setGiftOverlay(boot.items[0] ?? null);
+      giftQueue.current = boot.items.slice(1);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.pairId, s.pendingGifts]);
+
+  // Daily hello - one warm bubble the first time the user opens the app each
+  // calendar day. Special variant (coloured border + soft glow). Fires ~4.5s
+  // after hydrate so it never collides with the "welcome back" bubble (2.6s)
+  // or a pending gift. Skipped entirely if any of those took the moment.
+  const dailyHelloChecked = useRef(false);
+  useEffect(() => {
+    if (dailyHelloChecked.current || !s._hydrated) return;
+    const t = setTimeout(() => {
+      if (dailyHelloChecked.current) return;
+      dailyHelloChecked.current = true;
+      const st = useBixi.getState();
+      if (!st.onboarded || st.dormant || st.pendingGifts.length > 0) return;
+      const last = st.lastDailyHelloAt;
+      const now = Date.now();
+      if (last > 0) {
+        const a = new Date(last), b = new Date(now);
+        if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()) return;
+      }
+      // don't stack on top of the welcome-back bubble (or any current dialog)
+      if (dialogRef.current) return;
+      st.markDailyHello();
+      // Sept 19 = First Love Day — swap the daily hello for a hype-the-day line
+      // that pushes users toward a gift/note/gesture. Local device date (not UTC)
+      // so the day lines up with the user's morning, not a server day boundary.
+      const today = new Date(now);
+      const isFirstLoveDay = today.getMonth() === 8 && today.getDate() === 19; // Sept = month 8
+      const pool = isFirstLoveDay ? FIRST_LOVE_LINES : DAILY_HELLO_LINES;
+      const seed = isFirstLoveDay ? 'first-love' : 'daily-hello';
+      showDialog(nextLine(seed, pool), 'special', specialColorForToday(now));
+    }, 4500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s._hydrated]);
 
   // "took you so long?" - greet a keeper returning after a real absence (>24h since
   // their last care), once per absence. In-app half of the "missed you" nudge; reuses
@@ -653,18 +1007,67 @@ export default function Home() {
   // dormant: only feed & water are allowed; everything else is locked.
   const isLocked = (kind: string) => isDormant && kind !== 'feed' && kind !== 'water';
   // low mood = anything below Content (drives sad reactions + sad dialog)
-  const bixiSad = moodState !== 'content' && moodState !== 'thriving';
+  const bixiSad = false; // ANDROID: sad dialog lines disabled per Waleed — every care action picks from the happy pool.
+
+  // ── care ownership ────────────────────────────────────────────────────────
+  // partner's actions look greyed on the rail; tapping still opens the panel
+  // (which shows "assigned to X · request swap" instead of a Care button).
+  const uidNow = useAuth((st) => st.userId);
+  const ownerOf = (kind: PanelKey): string | null | undefined => s.careAssignments?.[kind];
+  const isPartnerOwned = (kind: PanelKey) => {
+    if (!paired) return false;
+    const owner = ownerOf(kind);
+    return owner != null && owner !== uidNow;
+  };
+
+  // Which physical rail a given action ends up on, matching the same layout
+  // rule used in the rails render below. Panel emerges from the correct side.
+  const railSideOf = (kind: PanelKey): 'left' | 'right' => {
+    if (!paired) return (ACTIONS.find((a) => a.key === kind)?.side ?? 'left') as 'left' | 'right';
+    // Mirror the paired rail split above: pet pinned left, then up to 3 doable
+    // on the left, remaining doable + all greyed on the right.
+    if (kind === 'pet') return 'left';
+    const doable = ACTIONS.filter((a) => a.key !== 'pet' && !isPartnerOwned(a.key));
+    const leftDoableSet = new Set<string>(doable.slice(0, 3).map((a) => a.key));
+    return leftDoableSet.has(kind) ? 'left' : 'right';
+  };
 
   const tapAction = (kind: PanelKey) => {
+    tapHaptic();
     if (isLocked(kind)) {
-      tapHaptic();
       showDialog(nextLine('dormant', DORMANT_LOCKED)); // "not right now…"
       return;
     }
-    setOpenPanel((p) => (p === kind ? null : kind));
+    // Partner-owned actions still open the panel — that's where the
+    // "request a swap" flow lives.
+    if (paired && isPartnerOwned(kind)) {
+      setOpenPanel((p) => (p === kind ? null : kind));
+      return;
+    }
+    // On cooldown → Bixi speaks in his own voice instead of a dry "again in 3h".
+    const lock = lockFor(kind);
+    if (lock > 0) {
+      const lines = COOLDOWN_LINES[kind];
+      if (lines && lines.length) showDialog(nextLine(`cool:${kind}`, lines));
+      else {
+        const hrs = Math.max(1, Math.ceil(lock / 60));
+        const label = ACTIONS.find((a) => a.key === kind)?.label ?? 'That';
+        showDialog(`${label.toLowerCase()} again in ${hrs}h`);
+      }
+      return;
+    }
+    // Ready → fire the action directly, no modal.
+    care(kind);
   };
 
   const care = (kind: PanelKey) => {
+    // Client-side guard for a snappier "this belongs to your partner" message.
+    // The server also enforces this (raises 'not_your_task') as the source of truth.
+    if (isPartnerOwned(kind)) {
+      tapHaptic();
+      showDialog(`only ${partnerLabel} can do this one`);
+      return;
+    }
     tapHaptic();
     track('care_action', { kind });
     useBixi.getState().noteAction(kind);
@@ -679,26 +1082,36 @@ export default function Home() {
     }
     void Promise.resolve(actCare(kind)).then(() => {
       setNow(Date.now());
-      // after an action, softly invite them to turn on notifications. Re-askable
-      // for decliners (capped + 48h spacing + OS-gated - see maybeAskNotifications),
-      // so the ~38% who never enabled push get another gentle chance.
+      // also counts toward the every-5th cadence, so active carers get asked too.
       setTimeout(() => { void maybeAskNotifications(); }, 1400); // let the reaction clip play first
-    }).catch(() => {});
+    }).catch((e: any) => {
+      // Server ownership guard - surface the reason (client optimistic reaction
+      // stays visible; the bubble tells the user why the action didn't stick).
+      const msg = String(e?.message ?? e);
+      if (msg.includes('not_your_task')) {
+        setReaction(null);
+        showDialog(`only ${partnerLabel} can do this one`);
+      }
+    });
   };
 
-  // soft-ask for notifications at an emotional peak (just after a care action).
-  // Self-gating so it's safe to call every time: caps at 3 asks total, spaces them
-  // 48h apart, and never nags once the user has hard-denied at the OS level
-  // (canAskAgain === false) - a re-ask could never surface the native prompt anyway.
+  // soft-ask for notifications every 5th trigger (app open OR care action), no
+  // matter what - no cap, no cooldown, just cadence. Only OS-level state can
+  // stop it: skip if already granted, or if the user hard-denied (canAskAgain
+  // === false), since re-prompting then can never surface the native dialog.
   const maybeAskNotifications = async () => {
-    const st = useBixi.getState();
-    if (st.notifAskCount >= 3) return;
-    if (Date.now() - st.notifLastAskAt < 48 * HOUR) return;
+    useBixi.getState().noteAppOpen();
+    const { appOpenCount } = useBixi.getState();
+    if (appOpenCount % 5 !== 0) return;
     const { granted, canAskAgain } = await notifStatus();
     if (granted || !canAskAgain) return;
-    useBixi.getState().noteNotifAsked();
     setNotifPrompt(true);
   };
+  useEffect(() => {
+    const t = setTimeout(() => { void maybeAskNotifications(); }, 1400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const doRevive = () => {
     tapHaptic();
     void Promise.resolve(actRevive()).then(() => setNow(Date.now())).catch(() => {});
@@ -770,7 +1183,7 @@ export default function Home() {
     if (!code) { void ensureInviteCode(); return; }
     const link = `https://${UNIVERSAL_LINK_HOST}/join/${code}`;
     Share.share({
-      message: `Come raise ${s.bixiName} with me on Bixi 🌱\n\nTap to join: ${link}\n\nor open Bixi → “Join your person” → enter code ${code}`,
+      message: `Let’s raise ${s.bixiName} together 🫶🌱\nTap here to become a parent to ${s.bixiName}: ${link}`,
       url: link,
     }).catch(() => {});
   };
@@ -825,22 +1238,56 @@ export default function Home() {
       <BixiHero stage={s.growthStage} mood={moodState} reaction={reaction} style={s.bixiStyle} />
       {/* gift cinematic plays in the Bixi layer - the home UI (header/footer)
           renders after this, so it stays visible on top while the gift plays */}
-      {giftOverlay && <GiftDelivery key={giftOverlay.id} kind={giftOverlay.kind} line={giftOverlay.line} style={s.bixiStyle} me={myName} partner={partnerLabel} onDone={() => finishGift(giftOverlay.kind)} />}
+      {giftOverlay && <GiftDelivery key={giftOverlay.id} kind={giftOverlay.kind} line={giftOverlay.line} style={s.bixiStyle} me={myName} partner={partnerLabel} hasNext={giftQueue.current.length > 0} onDone={() => finishGift(giftOverlay.kind)} />}
 
       {/* received a gift → send one back? (custom modal) */}
       <Modal visible={!!replyKind} transparent animationType="fade" onRequestClose={() => setReplyKind(null)}>
         <Pressable style={styles.giftBackdrop} onPress={() => setReplyKind(null)}>
           <Pressable style={styles.giftSheet} onPress={() => {}}>
-            <Text style={styles.giftSheetTitle}>{partnerLabel} sent you {replyKind === 'flower' ? 'a flower 🌸' : 'a hug 🤗'}</Text>
-            <Text style={styles.giftSheetBody}>{replyKind === 'flower' ? `Want to send one back to ${partnerLabel}?` : `Wrap ${partnerLabel} in one back?`}</Text>
-            <View style={styles.giftSheetRow}>
-              <Pressable style={[styles.giftBtn, styles.giftBtnGhost]} onPress={() => setReplyKind(null)}>
-                <Text style={styles.giftBtnGhostText}>Not now</Text>
-              </Pressable>
-              <Pressable style={[styles.giftBtn, styles.giftBtnPrimary]} onPress={() => { const k = replyKind; setReplyKind(null); if (k) void giftBack(k); }}>
-                <Text style={styles.giftBtnPrimaryText}>Send back</Text>
-              </Pressable>
-            </View>
+            {(() => {
+              // Bouquet is always paid (20 coins); hug + flower keep the one-free-ever pathway.
+              const isBouquet = replyKind === 'bouquet';
+              const isHug = replyKind === 'hug';
+              const isFree = !isBouquet && (s.freeGiftsUsed?.length ?? 0) === 0;
+              const price = isBouquet ? 20 : 5;
+              const title =
+                isHug     ? `Hug ${partnerLabel} back?` :
+                isBouquet ? `Send ${partnerLabel} a bouquet back?` :
+                            `Send ${partnerLabel} a flower back?`;
+              const body =
+                isHug     ? `Wrap ${partnerLabel} in one back. They’ll feel it the moment they open Bixi.` :
+                isBouquet ? `Send a whole bouquet back. ${partnerLabel} will see it bloom 💐` :
+                            `Send one back. ${partnerLabel} will see it bloom.`;
+              const verb = isHug ? 'Hug back' : isBouquet ? 'Send bouquet' : 'Send flower';
+              return (
+                <>
+                  <Text style={styles.giftSheetTitle}>{title}</Text>
+                  <Text style={styles.giftSheetBody}>{body}</Text>
+                  <View style={styles.giftSheetRow}>
+                    <Pressable style={[styles.giftBtn, styles.giftBtnGhost]} onPress={() => setReplyKind(null)}>
+                      <Text style={styles.giftBtnGhostText} numberOfLines={1}>Not now</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[styles.giftBtn, styles.giftBtnPrimary, styles.giftBtnPrimaryRow]}
+                      onPress={() => { const k = replyKind; setReplyKind(null); if (k) void giftBack(k); }}
+                    >
+                      <Text style={styles.giftBtnPrimaryText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                        {verb}
+                      </Text>
+                      <Text style={styles.giftBtnPrimaryDot}>·</Text>
+                      {isFree ? (
+                        <Text style={styles.giftBtnPrimaryText} numberOfLines={1}>Free</Text>
+                      ) : (
+                        <>
+                          <Image source={COIN_IMG} style={styles.giftBtnCoin} />
+                          <Text style={styles.giftBtnPrimaryText} numberOfLines={1}>{price}</Text>
+                        </>
+                      )}
+                    </Pressable>
+                  </View>
+                </>
+              );
+            })()}
           </Pressable>
         </Pressable>
       </Modal>
@@ -905,13 +1352,88 @@ export default function Home() {
             </Pressable>
           </View>
 
-          {/* both keepers online now → their names with live green dots, under the mood box */}
-          {partnerHere && (
-            <View style={styles.presencePill}>
-              <View style={styles.presenceItem}><View style={styles.liveDot} /><Text style={styles.presencePillTxt} numberOfLines={1}>{myName}</Text></View>
-              <View style={styles.presenceItem}><View style={styles.liveDot} /><Text style={styles.presencePillTxt} numberOfLines={1}>{partnerLabel}</Text></View>
-            </View>
-          )}
+          {/* Presence card under the mood box.
+              - Both online → green pill with pulsing dot, both initials + names
+              - Partner offline (paired) → subtle pill with a colored initial
+                avatar for the partner + "· 3h ago"
+              - Solo → nothing */}
+          {partnerHere ? (
+            <MotiView
+              from={{ opacity: 0, translateY: -4 }}
+              animate={{ opacity: 1, translateY: 0 }}
+              transition={{ type: 'timing', duration: 260 }}
+              style={styles.presencePill}
+            >
+              <View style={styles.presenceItem}>
+                <MotiView
+                  from={{ scale: 0.85, opacity: 0.55 }}
+                  animate={{ scale: 1.15, opacity: 1 }}
+                  transition={{ loop: true, type: 'timing', duration: 900 }}
+                  style={styles.liveDot}
+                />
+                <Text style={styles.presencePillTxt} numberOfLines={1}>{shortName(myName)}</Text>
+              </View>
+              <View style={styles.presenceItem}>
+                <MotiView
+                  from={{ scale: 0.85, opacity: 0.55 }}
+                  animate={{ scale: 1.15, opacity: 1 }}
+                  transition={{ loop: true, type: 'timing', duration: 900, delay: 450 }}
+                  style={styles.liveDot}
+                />
+                <Text style={styles.presencePillTxt} numberOfLines={1}>{shortName(partnerLabel)}</Text>
+              </View>
+            </MotiView>
+          ) : paired && partner ? (
+            <MotiView
+              from={{ opacity: 0, translateY: -4 }}
+              animate={{ opacity: 1, translateY: 0 }}
+              transition={{ type: 'timing', duration: 260 }}
+              style={styles.lastSeenBare}
+            >
+              <Pressable onPress={toggleRecent} hitSlop={8} style={styles.lastSeenRow}>
+                <Text style={styles.lastSeenTxt} numberOfLines={1}>
+                  {shortName(partnerLabel)}{' '}
+                  <Text style={styles.lastSeenDim}>· last seen {formatLastSeen(partner.lastSeenAt, now)}</Text>
+                </Text>
+                <MotiView
+                  animate={{ rotate: recentOpen ? '180deg' : '0deg' }}
+                  transition={{ type: 'timing', duration: 200 }}
+                  style={styles.lastSeenCaret}
+                >
+                  <Svg width={10} height={6} viewBox="0 0 10 6">
+                    <Path d="M1 1l4 4 4-4" stroke="rgba(245,239,227,0.55)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                  </Svg>
+                </MotiView>
+              </Pressable>
+              {recentOpen && (
+                <MotiView
+                  from={{ opacity: 0, translateY: -2 }}
+                  animate={{ opacity: 1, translateY: 0 }}
+                  transition={{ type: 'timing', duration: 220 }}
+                  style={styles.recentList}
+                >
+                  {recent == null ? (
+                    <Text style={styles.recentDim}>loading…</Text>
+                  ) : recent.length === 0 ? (
+                    <Text style={styles.recentDim}>nothing yet</Text>
+                  ) : (
+                    recent.map((ev, i) => {
+                      const label = ACTIONS.find((a) => a.key === ev.kind)?.label
+                        ?? (ev.kind === 'daily' ? 'Daily' : ev.kind.charAt(0).toUpperCase() + ev.kind.slice(1));
+                      const dot = ACTION_COLOR[ev.kind] ?? 'rgba(245,239,227,0.55)';
+                      return (
+                        <View key={`${ev.at}-${i}`} style={styles.recentRow}>
+                          <View style={[styles.recentDot, { backgroundColor: dot }]} />
+                          <Text style={styles.recentLabel}>{label}</Text>
+                          <Text style={styles.recentAgo}>{formatLastSeen(ev.at, now)}</Text>
+                        </View>
+                      );
+                    })
+                  )}
+                </MotiView>
+              )}
+            </MotiView>
+          ) : null}
           {missActive && <MissBanner bixiName={s.bixiName} who={missWho} />}
         </View>
 
@@ -949,28 +1471,99 @@ export default function Home() {
             pairId={s.pairId} selfId={selfId} partnerName={partnerLabel}
             open={noteOpen} onOpen={() => setNoteOpen(true)} onClose={() => setNoteOpen(false)}
           />
+          {/* Brush pill: sits just under the note card.
+              - Unlocked → opens the full-screen HomeDoodleOverlay to draw.
+              - Locked  → confirms + spends 200 coins from the shared wallet
+                to unlock. This is the only in-app entry point for the unlock
+                after the notes modal doodle tab was removed. */}
+          <Pressable
+            onPress={() => {
+              tapHaptic();
+              if (s.doodleUnlocked) { setDoodleMode(true); return; }
+              if (!s.pairId) return;
+              const coinsNow = s.walletCoins ?? 0;
+              setDoodleBuyModal({ kind: coinsNow < 20 ? 'need_more' : 'buy' });
+            }}
+            hitSlop={10}
+            style={styles.brushPill}
+          >
+            <PaintBrushIcon size={16} color={CREAM} weight="fill" />
+            <Text style={styles.brushPillTxt}>Doodle</Text>
+          </Pressable>
         </View>
       )}
 
-      {/* action rails - split across both sides; tapping any opens ONE centered panel */}
-      <View style={[styles.rail, styles.railLeft]} pointerEvents="box-none">
-        {ACTIONS.filter((a) => a.side === 'left').map((a) => (
+      {/* Action rails. Layout rule (paired users):
+             LEFT  = doable (mine + shared), capped at 4. Extras spill to RIGHT.
+             RIGHT = greyed (partner-owned) first, then any spilled doable below.
+          If greyed > 4 (partner has more than 4), spill flips: greyed spills
+          to LEFT, doable on right. Greyed always cluster on top of their rail,
+          doable cluster below — never interleaved.
+          Solo users use the plain hardcoded ACTIONS.side split. */}
+      {(() => {
+        if (!paired) {
+          const leftRail = ACTIONS.filter((a) => a.side === 'left');
+          const rightRail = ACTIONS.filter((a) => a.side === 'right');
+          return (
+            <>
+              <View style={[styles.rail, styles.railLeft]} pointerEvents="box-none">
+                {leftRail.map((a) => (
+                  <ActionButton
+                    key={a.key} iconNode={renderActionIcon(a)} label={a.label} tint={a.tint}
+                    value={metricValue(a)} moodPts={moodContribution(a)}
+                    lock={lockFor(a.key)} open={openPanel === a.key}
+                    dim={isLocked(a.key)}
+                    onToggle={() => tapAction(a.key)} side={'left'}
+                  />
+                ))}
+              </View>
+              <View style={[styles.rail, styles.railRight]} pointerEvents="box-none">
+                {rightRail.map((a) => (
+                  <ActionButton
+                    key={a.key} iconNode={renderActionIcon(a)} label={a.label} tint={a.tint}
+                    value={metricValue(a)} moodPts={moodContribution(a)}
+                    lock={lockFor(a.key)} open={openPanel === a.key}
+                    dim={isLocked(a.key)}
+                    onToggle={() => tapAction(a.key)} side={'right'}
+                  />
+                ))}
+              </View>
+            </>
+          );
+        }
+        // Paired: pet is shared (neither owner) and always pinned to the TOP
+        // of the left rail — action #1 for both parents. The other 7 kinds
+        // split by ownership: mine (doable) fills the rest of the left rail,
+        // partner's (greyed) fills the right rail, with any spill balancing
+        // across the two.
+        const pet = ACTIONS.find((a) => a.key === 'pet')!;
+        const doable = ACTIONS.filter((a) => a.key !== 'pet' && !isPartnerOwned(a.key));
+        const greyed = ACTIONS.filter((a) => a.key !== 'pet' && isPartnerOwned(a.key));
+        // Left rail holds pet + up to 3 of mine. Anything past 3 spills right.
+        const leftDoable = doable.slice(0, 3);
+        const doableSpill = doable.slice(3);
+        const rightRail = [...greyed, ...doableSpill];
+        const leftRail = [pet, ...leftDoable];
+        const btnFor = (a: ActionDef, side: 'left' | 'right') => (
           <ActionButton
             key={a.key} iconNode={renderActionIcon(a)} label={a.label} tint={a.tint}
-            value={metricValue(a)} lock={lockFor(a.key)} open={openPanel === a.key} dim={isLocked(a.key)}
-            onToggle={() => tapAction(a.key)} side={a.side}
+            value={metricValue(a)} moodPts={moodContribution(a)}
+            lock={lockFor(a.key)} open={openPanel === a.key}
+            dim={isLocked(a.key) || isPartnerOwned(a.key)}
+            onToggle={() => tapAction(a.key)} side={side}
           />
-        ))}
-      </View>
-      <View style={[styles.rail, styles.railRight]} pointerEvents="box-none">
-        {ACTIONS.filter((a) => a.side === 'right').map((a) => (
-          <ActionButton
-            key={a.key} iconNode={renderActionIcon(a)} label={a.label} tint={a.tint}
-            value={metricValue(a)} lock={lockFor(a.key)} open={openPanel === a.key} dim={isLocked(a.key)}
-            onToggle={() => tapAction(a.key)} side={a.side}
-          />
-        ))}
-      </View>
+        );
+        return (
+          <>
+            <View style={[styles.rail, styles.railLeft]} pointerEvents="box-none">
+              {leftRail.map((a) => btnFor(a, 'left'))}
+            </View>
+            <View style={[styles.rail, styles.railRight]} pointerEvents="box-none">
+              {rightRail.map((a) => btnFor(a, 'right'))}
+            </View>
+          </>
+        );
+      })()}
 
       <DialogBubble dialog={dialog} onDone={() => setDialog(null)} />
 
@@ -985,38 +1578,79 @@ export default function Home() {
           </Pressable>
         ) : null}
 
-        <Pressable style={styles.footerCard} onPress={() => router.push('/growth')} hitSlop={8} disabled={!!giftOverlay} pointerEvents={giftOverlay ? 'none' : 'auto'}>
-          <View style={styles.footerTopRow}>
-            <View style={{ width: 13 }} />
-            <Text style={styles.footer}>Day {String(day).padStart(3, '0')} · {stage.emoji} {stage.label}</Text>
-            <Svg width={13} height={13} viewBox="0 0 24 24">
-              <Path d="M9 6l6 6-6 6" stroke={DIM} strokeWidth={2.3} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            </Svg>
-          </View>
-          <View style={styles.footerBarRow}>
-            <View style={styles.footerLeaf}><Text style={styles.footerLeafTxt}>🌱</Text></View>
-            <View style={styles.footerBar}>
-              <View style={[styles.footerBarFill, { width: `${Math.round(growthProg * 100)}%` }]} />
-            </View>
-          </View>
-        </Pressable>
+        {/* Coin balance chip removed from home — coins live on Gifts /
+            Accessories tabs. */}
       </View>
 
       {panelAction && (
         <ActionPanel
           key={panelAction.key}
           action={panelAction}
+          sideOverride={railSideOf(panelAction.key)}
           visible={openPanel === panelAction.key}
           value={metricValue(panelAction)}
+          moodPts={moodContribution(panelAction)}
+          moodMax={moodMax(panelAction)}
           lock={lockFor(panelAction.key)}
           onAct={() => { care(panelAction.key); setOpenPanel(null); }}
           onClose={() => setOpenPanel(null)}
           onClosed={() => setPanelAction(null)}
+          ownedByPartner={paired && isPartnerOwned(panelAction.key)}
+          partnerName={partnerLabel}
+          bixiName={s.bixiName || 'Bixi'}
+          weeklyRotatesInDays={Math.max(0, Math.ceil((s.weeklyRotationAt - now) / (24 * 3600 * 1000)))}
         />
       )}
 
+      {/* Full-screen "this week's cares" sheet. Fires on every launch unless
+          the user hit "don't show again". Can always be reopened from
+          You → This week. */}
+      {paired && (
+        <ScheduleSheet
+          visible={showSchedule}
+          bixiName={s.bixiName || 'Bixi'}
+          bixiStyle={s.bixiStyle}
+          partnerName={partnerLabel}
+          mine={ACTIONS.filter((a) => a.key !== 'pet' && ownerOf(a.key) === uidNow).map<ScheduleTile>((a) => ({
+            key: a.key, label: a.label, tint: a.tint, icon: renderActionIcon(a, 18),
+          }))}
+          theirs={ACTIONS.filter((a) => a.key !== 'pet' && !!ownerOf(a.key) && ownerOf(a.key) !== uidNow).map<ScheduleTile>((a) => ({
+            key: a.key, label: a.label, tint: a.tint, icon: renderActionIcon(a, 18),
+          }))}
+          daysUntilRotation={Math.max(0, Math.ceil((s.weeklyRotationAt - now) / (24 * 3600 * 1000)))}
+          onClose={() => setShowSchedule(false)}
+          onDontShowAgain={() => {
+            useBixi.getState().setHideWeeklyScheduleSheet(true);
+            setShowSchedule(false);
+          }}
+        />
+      )}
+
+      {/* Incoming swap: glass card pinned to the bottom (same look as the
+          responsibility modal). Replaces the old top banner. */}
+      {paired && s.incomingSwap ? (
+        <IncomingSwapCard
+          swap={s.incomingSwap}
+          partnerName={partnerLabel}
+          bixiName={s.bixiName || 'Bixi'}
+          insetsBottom={insets.bottom}
+          onAccept={async () => {
+            try { await respondSwap(s.incomingSwap!.id, true); useBixi.setState({ incomingSwap: null }); }
+            catch { Alert.alert('Couldn’t accept', 'Please try again in a moment.'); }
+          }}
+          onDeny={async () => {
+            try { await respondSwap(s.incomingSwap!.id, false); useBixi.setState({ incomingSwap: null }); }
+            catch { Alert.alert('Couldn’t deny', 'Please try again in a moment.'); }
+          }}
+        />
+      ) : null}
+
       <Modal visible={inviteOpen} transparent animationType="slide" onRequestClose={closeInvite}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex1}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={0}
+          style={styles.flex1}
+        >
           <Pressable style={styles.modalScrim} onPress={closeInvite}>
             <Pressable style={styles.inviteSheet} onPress={() => {}}>
               <View style={styles.sheetHandle} />
@@ -1159,6 +1793,116 @@ export default function Home() {
         </Pressable>
       </Modal>
 
+      {/* Doodle unlock — landscape hero image sits at the top of the card,
+          content card sits underneath. Same modal handles both the buy prompt
+          and the not-enough-coins state. */}
+      <Modal
+        visible={!!doodleBuyModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDoodleBuyModal(null)}
+        statusBarTranslucent
+      >
+        <Pressable style={styles.doodleBuyBackdrop} onPress={() => !doodleBuyModal?.busy && setDoodleBuyModal(null)}>
+          <Pressable style={styles.doodleBuySheetWrap} onPress={() => {}}>
+            {/* Landscape hero — full width, natural 3:2 aspect */}
+            <View style={styles.doodleBuyHeroWrap}>
+              <Image
+                source={require('../../../assets/images/doodle_unlock_hero.png')}
+                style={styles.doodleBuyHero}
+                contentFit="cover"
+              />
+              {/* subtle bottom fade so the seam with the content card blends */}
+              <LinearGradient
+                colors={['rgba(20,10,4,0)', 'rgba(20,10,4,0.4)']}
+                locations={[0.65, 1]}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+              {/* Close pill floats over top-right of the art */}
+              <Pressable
+                onPress={() => !doodleBuyModal?.busy && setDoodleBuyModal(null)}
+                hitSlop={12}
+                style={styles.doodleBuyClose}
+              >
+                <View style={styles.doodleBuyCloseInner}>
+                  <Text style={styles.doodleBuyCloseX}>✕</Text>
+                </View>
+              </Pressable>
+            </View>
+
+            {/* Content card underneath the art */}
+            <View style={styles.doodleBuyContent}>
+              <View style={styles.doodleBuyChip}>
+                <Text style={styles.doodleBuyChipTxt}>DOODLE  ·  STICKERS</Text>
+              </View>
+
+              <Text style={styles.doodleBuyTitle}>Draw doodles for {partnerLabel}</Text>
+              <Text style={styles.doodleBuyBody}>Brushes, colors, and stickers over your home page. Only {partnerLabel} sees it.</Text>
+
+              <View style={styles.doodleBuyPriceRow}>
+                <Image source={require('../../../assets/images/coin.png')} style={{ width: 15, height: 15 }} />
+                <Text style={styles.doodleBuyPriceTxt}>200 coins · once, forever yours</Text>
+              </View>
+
+              {doodleBuyModal?.err ? <Text style={styles.doodleBuyErr}>{doodleBuyModal.err}</Text> : null}
+
+              <View style={styles.doodleBuyBtnRow}>
+                <Pressable
+                  onPress={() => !doodleBuyModal?.busy && setDoodleBuyModal(null)}
+                  style={[styles.doodleBuyBtn, styles.doodleBuyBtnGhost]}
+                >
+                  <Text style={styles.doodleBuyBtnGhostTxt}>Not now</Text>
+                </Pressable>
+                <Pressable
+                  disabled={!!doodleBuyModal?.busy}
+                  onPress={async () => {
+                    if (!s.pairId) return;
+                    tapHaptic();
+                    // If we already know we're short on coins, route straight
+                    // to the buy-coins sheet — no dead-end "not enough" screen.
+                    if ((s.walletCoins ?? 0) < 200) {
+                      setDoodleBuyModal(null);
+                      useBixi.getState().requestOpenBuyCoins();
+                      try { router.push('/(tabs)/gift'); } catch {}
+                      return;
+                    }
+                    setDoodleBuyModal({ kind: 'buy', busy: true });
+                    try {
+                      const res = await unlockDoodle(s.pairId);
+                      if (res.ok) {
+                        useBixi.setState({
+                          doodleUnlocked: true,
+                          ...(typeof res.coins === 'number' ? { walletCoins: res.coins } : {}),
+                        });
+                        setDoodleBuyModal(null);
+                        setDoodleMode(true);
+                      } else if (res.error === 'insufficient_coins') {
+                        // server-side race: local balance was stale. Route to
+                        // buy-coins so the user can top up.
+                        setDoodleBuyModal(null);
+                        useBixi.getState().requestOpenBuyCoins();
+                        try { router.push('/(tabs)/gift'); } catch {}
+                      } else {
+                        setDoodleBuyModal({ kind: 'buy', err: `Could not unlock (${res.error ?? 'unknown'}).` });
+                      }
+                    } catch (e) {
+                      const m = (e as { message?: string })?.message ?? 'network';
+                      setDoodleBuyModal({ kind: 'buy', err: `Could not unlock (${m}).` });
+                    }
+                  }}
+                  style={[styles.doodleBuyBtn, styles.doodleBuyBtnPrimary, doodleBuyModal?.busy && { opacity: 0.6 }]}
+                >
+                  {doodleBuyModal?.busy
+                    ? <ActivityIndicator color="#241811" />
+                    : <Text style={styles.doodleBuyBtnPrimaryTxt}>Unlock ✨</Text>}
+                </Pressable>
+              </View>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       <NotifPanel
         visible={notifOpen}
         onClose={() => setNotifOpen(false)}
@@ -1172,18 +1916,58 @@ export default function Home() {
 
       {/* gift delivery cinematic - rendered LAST so it covers the footer/actions
           (otherwise the "Day · stage" footer sits on top of tap-to-accept) */}
+
+      {/* Home doodle overlay — full-screen SVG that renders above everything
+          on the home page. Paired-only: solo users have no coparent to draw
+          for, so the overlay stays completely unmounted (any doodle they may
+          have persisted before also stops rendering until they re-pair). When
+          doodleMode is false it stays mounted with pointerEvents="none" so
+          the persisted drawing remains visible while touches pass through to
+          Bixi. When true it captures pan gestures. */}
+      {paired && (
+        <HomeDoodleOverlay mode={doodleMode} onExit={() => setDoodleMode(false)} />
+      )}
+
+      {/* Doodle-mode controls (Clear + X). Mounted AFTER HomeDoodleOverlay so
+          they sit on top of the gesture surface — otherwise the overlay's
+          full-screen pan hit-target eats these taps. Positioned to sit right
+          under the Doodle pill in the top-right of the home page. */}
+      {paired && doodleMode && (
+        <View pointerEvents="box-none" style={[styles.doodleControlsFloat, { top: insets.top + 200 }]}>
+          <Pressable
+            onPress={() => { tapHaptic(); useBixi.getState().setHomeDoodle(null); }}
+            hitSlop={8}
+            style={styles.doodleMiniBtn}
+          >
+            <Text style={styles.doodleMiniBtnTxt}>Clear</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => { tapHaptic(); setDoodleMode(false); }}
+            hitSlop={8}
+            style={[styles.doodleMiniBtn, styles.doodleMiniBtnRound]}
+          >
+            <Text style={styles.doodleMiniBtnTxt}>✕</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
 
 function ActionButton({
   iconNode, label, tint, value, lock, open, onToggle, dim, side,
+  moodPts,
 }: {
   iconNode: ReactNode; label: string; tint: string; value: number; lock: number;
   open: boolean; onToggle: () => void; dim?: boolean; side: 'left' | 'right';
+  // Mood points this action currently contributes to the overall mood
+  // (integer). Ring still reflects the raw stat health (value 0-100); the
+  // pill shows this integer so the 8 buttons together sum to mood.
+  moodPts?: number;
 }) {
   const locked = lock > 0;
   const pct = Math.max(0, Math.min(100, Math.round(value)));
+  const displayN = moodPts ?? pct; // fallback: old percentage number if not paired-through
 
   const RING = 50;
   const STROKE = 3;
@@ -1192,7 +1976,10 @@ function ActionButton({
   const c = RING / 2;
 
   return (
-    <Pressable onPress={onToggle} style={({ pressed }) => [styles.actCol, dim && { opacity: 0.4 }, pressed && { transform: [{ scale: 0.94 }] }]}>
+    <Pressable
+      onPress={() => { tapHaptic(); onToggle(); }}
+      style={({ pressed }) => [styles.actCol, dim && { opacity: 0.4 }, pressed && { transform: [{ scale: 0.94 }] }]}
+    >
       <View style={styles.ringWrap}>
         <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
           <Circle cx={c} cy={c} r={R} stroke="rgba(245,239,227,0.14)" strokeWidth={STROKE} fill="none" />
@@ -1215,16 +2002,10 @@ function ActionButton({
               <Circle cx={12} cy={12} r={9} stroke={tint} strokeWidth={2.4} fill="none" />
               <Path d="M12 8v4.5l3 2" stroke={tint} strokeWidth={2.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
             </Svg>
-            <Text style={styles.cooldownChipTxt}>{lock}m</Text>
+            <Text style={styles.cooldownChipTxt}>{Math.max(1, Math.ceil(lock / 60))}h</Text>
           </View>
         )}
-        {!locked && (
-          <View style={styles.pctBadgeRow} pointerEvents="none">
-            <View style={[styles.pctBadge, { borderColor: tint + 'aa' }]}>
-              <Text style={[styles.pctBadgeTxt, { color: tint }]}>{pct}%</Text>
-            </View>
-          </View>
-        )}
+        {/* +N mood pill removed per Waleed request 2026-08-24 — icon + ring only. */}
       </View>
       <Text style={styles.actLabel} numberOfLines={1}>{label}</Text>
     </Pressable>
@@ -1232,15 +2013,31 @@ function ActionButton({
 }
 
 /** the one shared action panel - always opens centered, springing out from the
- * side of the chosen action button. */
+ * side of the chosen action button. Now aware of ownership + swap state:
+ *   • ownedByPartner + no pending swap → hides Care button, shows "Assigned to
+ *     {partner}" + "Request swap" secondary
+ *   • ownedByPartner + I have a pending swap wanting this kind → shows the
+ *     pending status + Cancel
+ *   • mine (default) → unchanged behaviour (Care button) */
 function ActionPanel({
   action, visible, value, lock, onAct, onClose, onClosed,
+  ownedByPartner = false, partnerName = 'your person', bixiName = 'Bixi',
+  weeklyRotatesInDays = 7,
+  sideOverride,
+  moodPts, moodMax,
 }: {
   action: ActionDef; visible: boolean; value: number; lock: number;
   onAct: () => void; onClose: () => void; onClosed: () => void;
+  ownedByPartner?: boolean; partnerName?: string; bixiName?: string;
+  weeklyRotatesInDays?: number;
+  sideOverride?: 'left' | 'right';
+  moodPts?: number; moodMax?: number;
 }) {
   const locked = lock > 0;
   const pct = Math.max(0, Math.min(100, Math.round(value)));
+  // Fallback if not paired-through: derive from value assuming full-100 pct scale.
+  const mp = moodPts ?? pct;
+  const mm = moodMax ?? 100;
 
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -1253,7 +2050,7 @@ function ActionPanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
-  const fromX = action.side === 'left' ? -110 : 110; // emerge from the rail it lives on
+  const fromX = (sideOverride ?? action.side) === 'left' ? -110 : 110; // emerge from the rail it lives on
   const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] });
   const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [fromX, 0] });
   const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [26, 0] });
@@ -1265,61 +2062,230 @@ function ActionPanel({
       </Animated.View>
       <Animated.View style={[
         styles.panelCard,
+        ownedByPartner && styles.panelCardWide,
         { borderColor: action.tint + '66', opacity: anim, transform: [{ translateX }, { translateY }, { scale }] },
       ]}>
-        <View style={styles.panelHead}>
-          <View style={[styles.panelIcon, { borderColor: action.tint + '55', backgroundColor: action.tint + '1e' }]}>
-            {renderActionIcon(action, 24)}
-          </View>
-          <Text style={styles.panelTitle}>{action.label}</Text>
-          <Text style={[styles.panelPct, { color: action.tint }]}>{pct}%</Text>
-        </View>
-        <View style={styles.meterTrack}>
-          <View style={[styles.meterFill, { width: `${pct}%`, backgroundColor: action.tint }]} />
-        </View>
-        <Text style={styles.panelTimer}>{locked ? `Ready in ${lock}m` : 'Ready now'}</Text>
-        <Pressable
-          disabled={locked}
-          onPress={onAct}
-          style={({ pressed }) => [
-            styles.panelBtn,
-            { backgroundColor: locked ? 'rgba(245,239,227,0.12)' : action.tint },
-            pressed && !locked && { opacity: 0.85 },
-          ]}
-        >
-          <Text style={[styles.panelBtnTxt, locked && { color: 'rgba(245,239,227,0.5)' }]}>
-            {locked ? 'On cooldown' : `${action.label} now`}
+        {/* real glass: blur + subtle warm wash on top */}
+        <BlurView intensity={38} tint="dark" style={StyleSheet.absoluteFill} />
+        <View style={[StyleSheet.absoluteFill, styles.panelTint]} pointerEvents="none" />
+
+        {ownedByPartner && (
+          <Pressable
+            onPress={() => { tapHaptic(); onClose(); }}
+            hitSlop={10}
+            style={styles.panelCloseBtn}
+          >
+            <Text style={styles.panelCloseTxt}>×</Text>
+          </Pressable>
+        )}
+
+        {ownedByPartner ? (
+          <>
+            <Text style={styles.panelResponsibility}>
+              {action.label} is <Text style={[styles.panelResponsibilityName, { color: action.tint }]}>{partnerName}'s</Text> care this week
+            </Text>
+            <Text style={styles.panelRotate}>
+              rotates in {Math.max(0, Math.round(weeklyRotatesInDays))}d
+            </Text>
+          </>
+        ) : (
+          <>
+            <View style={styles.meterTrack}>
+              <View style={[styles.meterFill, { width: `${pct}%`, backgroundColor: action.tint }]} />
+            </View>
+            <Text style={styles.panelTimer}>
+              {locked ? `Ready in ${Math.max(1, Math.ceil(lock / 60))}h` : 'Ready now'}
+            </Text>
+            <Pressable
+              disabled={locked}
+              onPress={onAct}
+              style={({ pressed }) => [
+                styles.panelBtn,
+                { backgroundColor: locked ? 'rgba(245,239,227,0.12)' : action.tint },
+                pressed && !locked && { opacity: 0.85 },
+              ]}
+            >
+              <Text style={[styles.panelBtnTxt, locked && { color: 'rgba(245,239,227,0.5)' }]}>
+                {locked ? 'On cooldown' : `${action.label} now`}
+              </Text>
+            </Pressable>
+          </>
+        )}
+      </Animated.View>
+    </View>
+  );
+}
+
+/** SwapPicker — a small centered modal listing the user's owned actions to
+ *  choose one as the offer. Mounted only while a swap is being composed. */
+function SwapPicker({
+  wantedKind, myKinds, existing, partnerName, onClose, onSubmit,
+}: {
+  wantedKind: PanelKey;
+  myKinds: PanelKey[];
+  existing: { offered: string; wanted: string } | null;
+  partnerName: string;
+  onClose: () => void;
+  onSubmit: (offered: PanelKey) => void;
+}) {
+  const editing = !!existing;
+  const wantedDef = ACTIONS.find((a) => a.key === wantedKind);
+  const wantedLabel = wantedDef?.label ?? wantedKind;
+  const wantedTint = wantedDef?.tint ?? '#f0895f';
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable style={styles.swapBackdrop} onPress={onClose}>
+        <Pressable style={styles.swapCard} onPress={(e) => e.stopPropagation()}>
+          <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, styles.swapCardTint]} pointerEvents="none" />
+          <Text style={styles.swapLead}>
+            {editing ? 'Change your offer for ' : 'Pick one of yours to trade for '}
+            <Text style={[styles.swapLeadAccent, { color: wantedTint }]}>{wantedLabel}</Text>
           </Text>
+          <View style={styles.swapList}>
+            {myKinds.length === 0 ? (
+              <Text style={styles.swapEmpty}>Nothing on your side to offer right now.</Text>
+            ) : (
+              myKinds.map((k) => {
+                const def = ACTIONS.find((a) => a.key === k);
+                if (!def) return null;
+                return (
+                  <Pressable
+                    key={k}
+                    onPress={() => onSubmit(k)}
+                    style={({ pressed }) => [styles.swapItem, { borderColor: def.tint + '66' }, pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] }]}
+                  >
+                    <View style={[styles.swapItemIcon, { backgroundColor: def.tint + '22', borderColor: def.tint + '55' }]}>
+                      {renderActionIcon(def, 24)}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.swapItemLabel} numberOfLines={1}>
+                        You give <Text style={[styles.swapItemAccent, { color: def.tint }]}>{def.label}</Text>
+                      </Text>
+                      <Text style={styles.swapItemSub} numberOfLines={1}>
+                        for their <Text style={[styles.swapItemAccent, { color: wantedTint }]}>{wantedLabel}</Text>
+                      </Text>
+                    </View>
+                    <Text style={[styles.swapItemArrow, { color: def.tint }]}>↔</Text>
+                  </Pressable>
+                );
+              })
+            )}
+          </View>
+          <Text style={styles.swapFootHint}>one swap every 24 hours</Text>
+          <Pressable onPress={onClose} style={styles.swapCancel} hitSlop={8}>
+            <Text style={styles.swapCancelTxt}>Never mind</Text>
+          </Pressable>
         </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/** IncomingSwapCard — glass card pinned to the bottom of the screen. Matches
+ *  the responsibility modal's look (BlurView + warm tint + rounded card).
+ *  Copy is future-state + verb+name so it reads at a glance:
+ *  "You'll shower {name} · they'll feed {name}". Accept / Pass buttons. */
+function IncomingSwapCard({
+  swap, partnerName, bixiName, insetsBottom, onAccept, onDeny,
+}: {
+  swap: { offered: string; wanted: string };
+  partnerName: string;
+  bixiName: string;
+  insetsBottom: number;
+  onAccept: () => void;
+  onDeny: () => void;
+}) {
+  // Terminology reminder: `offered` = partner's task they'll GIVE UP (I'll take
+  // it); `wanted` = my task they want to take. So from my POV:
+  //   after accept → I do `offered`, they do `wanted`.
+  const youVerb = ACTION_VERB[swap.offered] ?? swap.offered;
+  const theyVerb = ACTION_VERB[swap.wanted] ?? swap.wanted;
+  const youTint = ACTIONS.find((a) => a.key === swap.offered)?.tint ?? '#f0895f';
+  const theyTint = ACTIONS.find((a) => a.key === swap.wanted)?.tint ?? '#e090b5';
+  const enter = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(enter, { toValue: 1, useNativeDriver: true, speed: 14, bounciness: 8 }).start();
+  }, [enter]);
+  const translateY = enter.interpolate({ inputRange: [0, 1], outputRange: [40, 0] });
+  return (
+    <View style={[styles.incomingWrap, { bottom: insetsBottom + 96 }]} pointerEvents="box-none">
+      <Animated.View style={[styles.incomingCard, { opacity: enter, transform: [{ translateY }] }]}>
+        <BlurView intensity={38} tint="dark" style={StyleSheet.absoluteFill} />
+        <View style={[StyleSheet.absoluteFill, styles.incomingTint]} pointerEvents="none" />
+
+        <Text style={styles.incomingLead}>
+          <Text style={styles.incomingLeadName}>{partnerName}</Text> wants to trade
+        </Text>
+        <Text style={styles.incomingBody} numberOfLines={2}>
+          You’ll <Text style={[styles.incomingHl, { color: youTint }]}>{youVerb}</Text> {bixiName}
+          {'  ·  '}
+          they’ll <Text style={[styles.incomingHl, { color: theyTint }]}>{theyVerb}</Text> {bixiName}
+        </Text>
+
+        <View style={styles.incomingRow}>
+          <Pressable onPress={onDeny} style={({ pressed }) => [styles.incomingBtn, styles.incomingBtnGhost, pressed && { opacity: 0.75 }]}>
+            <Text style={styles.incomingBtnGhostTxt}>Pass</Text>
+          </Pressable>
+          <Pressable onPress={onAccept} style={({ pressed }) => [styles.incomingBtn, styles.incomingBtnAccept, pressed && { transform: [{ scale: 0.98 }] }]}>
+            <Text style={styles.incomingBtnAcceptTxt}>Accept</Text>
+          </Pressable>
+        </View>
       </Animated.View>
     </View>
   );
 }
 
 /** speech bubble above Bixi - pops in, holds ~3s, fades. */
-function DialogBubble({ dialog, onDone }: { dialog: { text: string; at: number } | null; onDone: () => void }) {
+function DialogBubble({ dialog, onDone }: { dialog: { text: string; at: number; variant?: 'normal' | 'special'; color?: string } | null; onDone: () => void }) {
   const a = useRef(new Animated.Value(0)).current;
+  // Slow glow pulse behind the special bubble - only used when variant='special'.
+  const pulse = useRef(new Animated.Value(0)).current;
+  const special = dialog?.variant === 'special';
+  const accent = dialog?.color ?? '#f0895f';
   useEffect(() => {
     if (!dialog) return;
     a.setValue(0);
     Animated.spring(a, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 9 }).start();
+    // Longer hold for the special bubble so users actually READ it.
+    const holdMs = dialog.variant === 'special' ? 4200 : 3200;
     const t = setTimeout(() => {
       Animated.timing(a, { toValue: 0, duration: 220, useNativeDriver: true }).start(({ finished }) => {
         if (finished) onDone();
       });
-    }, 3200);
+    }, holdMs);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dialog?.at]);
+  useEffect(() => {
+    if (!special) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 1200, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 1200, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [special, pulse]);
   if (!dialog) return null;
   const scale = a.interpolate({ inputRange: [0, 1], outputRange: [0.84, 1] });
   const ty = a.interpolate({ inputRange: [0, 1], outputRange: [10, 0] });
+  const glowOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0.9] });
   return (
     <Animated.View style={[styles.bubbleWrap, { opacity: a, transform: [{ translateY: ty }, { scale }] }]} pointerEvents="none">
-      <View style={styles.bubble}>
-        <Text style={styles.bubbleTxt}>{dialog.text}</Text>
+      {special ? (
+        <Animated.View
+          style={[
+            styles.bubbleGlow,
+            { opacity: glowOpacity, shadowColor: accent },
+          ]}
+        />
+      ) : null}
+      <View style={[styles.bubble, special && styles.bubbleSpecial, special && { borderColor: accent, shadowColor: accent }]}>
+        <Text style={[styles.bubbleTxt, special && styles.bubbleTxtSpecial]}>{dialog.text}</Text>
       </View>
-      <View style={styles.bubbleTail} />
+      <View style={[styles.bubbleTail, special && styles.bubbleTailSpecial, special && { borderColor: accent }]} />
     </Animated.View>
   );
 }
@@ -1378,6 +2344,22 @@ const styles = StyleSheet.create({
     width: 14, height: 14, marginTop: -6, borderRadius: 3, transform: [{ rotate: '45deg' }],
     backgroundColor: 'rgba(245,239,227,0.97)',
   },
+  // Special variant: SAME bubble as regular, just adds an ACCENT-orange
+  // outline with a soft pulsing glow. No font/padding/bg/tail changes.
+  bubbleSpecial: {
+    borderWidth: 2, borderColor: '#f0895f',
+    shadowColor: '#f0895f', shadowOpacity: 0.85, shadowRadius: 18, shadowOffset: { width: 0, height: 0 },
+  },
+  bubbleTxtSpecial: {},
+  bubbleTailSpecial: {
+    borderRightWidth: 2, borderBottomWidth: 2, borderColor: '#f0895f',
+  },
+  bubbleGlow: {
+    position: 'absolute', top: -6, bottom: -6, left: '5%', right: '5%',
+    borderRadius: 24,
+    shadowColor: '#f0895f', shadowOpacity: 0.7, shadowRadius: 22, shadowOffset: { width: 0, height: 0 },
+    backgroundColor: 'rgba(240,137,95,0.001)', // transparent-ish so only the shadow shows
+  },
 
   header: {
     flexDirection: 'row',
@@ -1403,6 +2385,45 @@ const styles = StyleSheet.create({
   },
   headerRight: { alignItems: 'flex-end', marginTop: 6 },
   notePin: { position: 'absolute', right: 22 },
+  brushPill: {
+    marginTop: 8,
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(20,14,8,0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(245,239,227,0.18)',
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  brushPillTxt: {
+    fontFamily: fonts.fredokaSemibold,
+    fontSize: 12,
+    color: CREAM,
+    letterSpacing: 0.1,
+  },
+  doodleControlsFloat: {
+    position: 'absolute', right: 22,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+  },
+  doodleMiniBtn: {
+    minWidth: 46, height: 26, paddingHorizontal: 10,
+    borderRadius: 13, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(20,14,8,0.82)',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.22)',
+  },
+  doodleMiniBtnRound: {
+    minWidth: 26, paddingHorizontal: 0,
+  },
+  doodleMiniBtnTxt: {
+    fontFamily: fonts.fredokaSemibold, fontSize: 11, color: CREAM, lineHeight: 13,
+  },
   iconRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   circleBtn: {
     minWidth: 42, height: 42, paddingHorizontal: 6, borderRadius: 21, flexDirection: 'row', gap: 3,
@@ -1427,18 +2448,38 @@ const styles = StyleSheet.create({
   },
   inviteTag: { fontFamily: fonts.sansSemibold, fontSize: 11, color: ACCENT, letterSpacing: 0.2 },
   dot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: '#e0673f' },
-  // "both keepers here" - a small pill under the mood box with each name + a live green dot
+  // "both keepers here" - a small pill under the mood box with each name + a live green dot.
+  // Capped to the mood card's width (172) so it never reaches into the floating note on iPhone X.
   presencePill: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'flex-start', marginTop: 8,
-    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 8,
+    paddingHorizontal: 9, paddingVertical: 5, borderRadius: 12, maxWidth: 172,
     backgroundColor: 'rgba(127,192,122,0.14)', borderWidth: 1, borderColor: 'rgba(127,192,122,0.4)',
   },
-  presenceItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  presenceItem: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
   liveDot: {
     width: 7, height: 7, borderRadius: 4, backgroundColor: LEAF,
     shadowColor: LEAF, shadowOpacity: 0.9, shadowRadius: 4, shadowOffset: { width: 0, height: 0 },
   },
-  presencePillTxt: { fontFamily: fonts.sansSemibold, fontSize: 12, color: LEAF, maxWidth: 120 },
+  presencePillTxt: { fontFamily: fonts.sansSemibold, fontSize: 12, color: LEAF, flexShrink: 1 },
+  // partner offline: quieter counterpart to the green presencePill above.
+  // Same width cap so it doesn't collide with the floating note.
+  lastSeenPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start', marginTop: 8,
+    paddingHorizontal: 9, paddingVertical: 5, borderRadius: 12, maxWidth: 172,
+    backgroundColor: 'rgba(245,239,227,0.06)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)',
+  },
+  lastSeenBare: { alignSelf: 'flex-start', marginTop: 6, maxWidth: 220 },
+  lastSeenRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  lastSeenCaret: { width: 8, height: 5, alignItems: 'center', justifyContent: 'center' },
+  lastSeenDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(245,239,227,0.35)' },
+  lastSeenTxt: { fontFamily: fonts.sansSemibold, fontSize: 10.5, color: CREAM, flexShrink: 1 },
+  lastSeenDim: { fontFamily: fonts.sans, color: 'rgba(245,239,227,0.5)' },
+  recentList: { marginTop: 6, gap: 4, paddingLeft: 2 },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  recentDot: { width: 4, height: 4, borderRadius: 2 },
+  recentLabel: { fontFamily: fonts.sansSemibold, fontSize: 10.5, color: CREAM },
+  recentAgo: { fontFamily: fonts.sans, fontSize: 10.5, color: 'rgba(245,239,227,0.5)' },
+  recentDim: { fontFamily: fonts.sans, fontSize: 10.5, color: 'rgba(245,239,227,0.5)' },
   notesBadge: {
     position: 'absolute', top: 7, right: 8, width: 9, height: 9, borderRadius: 5,
     backgroundColor: ACCENT, borderWidth: 1.5, borderColor: BG,
@@ -1495,21 +2536,186 @@ const styles = StyleSheet.create({
   actLabelTimer: { color: 'rgba(245,239,227,0.55)' },
 
   panelOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  panelScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(6,4,2,0.45)' },
+  panelScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(6,4,2,0.5)' },
   panelCard: {
-    width: 236, padding: 16, borderRadius: 22, gap: 11,
-    backgroundColor: 'rgba(24,17,10,0.98)', borderWidth: 1,
-    shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 24, shadowOffset: { width: 0, height: 10 },
+    width: 288, padding: 22, borderRadius: 26, gap: 14,
+    backgroundColor: 'rgba(24,17,10,0.35)', borderWidth: 1, overflow: 'hidden',
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 28, shadowOffset: { width: 0, height: 14 },
   },
-  panelIcon: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  panelHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  panelTitle: { flex: 1, fontFamily: fonts.sansBold, fontSize: 16, color: CREAM },
+  panelTint: { backgroundColor: 'rgba(20,14,8,0.32)', borderRadius: 26 },
+  panelIcon: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  panelHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  panelTitle: { flex: 1, fontFamily: fonts.sansBold, fontSize: 18, color: CREAM },
+  panelResponsibility: {
+    fontFamily: fonts.serifSemibold, fontSize: 19, color: CREAM,
+    lineHeight: 25, textAlign: 'center', marginTop: 4, marginBottom: 2, paddingHorizontal: 4,
+  },
+  panelResponsibilityName: { fontFamily: fonts.serifSemibold },
+  panelRotate: {
+    fontFamily: fonts.sansSemibold, fontSize: 12.5, color: 'rgba(245,239,227,0.55)',
+    textAlign: 'center', marginTop: 6, marginBottom: 2, letterSpacing: 0.3,
+  },
   panelPct: { fontFamily: fonts.sansBold, fontSize: 15 },
-  meterTrack: { height: 7, borderRadius: 4, backgroundColor: 'rgba(245,239,227,0.14)', overflow: 'hidden' },
-  meterFill: { height: '100%', borderRadius: 4 },
-  panelTimer: { fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.6)' },
-  panelBtn: { height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  panelBtnTxt: { fontFamily: fonts.sansBold, fontSize: 14, color: '#1a120a' },
+  panelPctSub: {
+    fontFamily: fonts.mono, fontSize: 9, letterSpacing: 0.6,
+    color: 'rgba(245,239,227,0.4)', marginTop: 1, textTransform: 'uppercase',
+  },
+  meterTrack: { height: 9, borderRadius: 5, backgroundColor: 'rgba(245,239,227,0.14)', overflow: 'hidden' },
+  meterFill: { height: '100%', borderRadius: 5 },
+  panelTimer: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.62)' },
+  panelBtn: { height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  panelBtnTxt: { fontFamily: fonts.sansBold, fontSize: 15, color: '#1a120a' },
+  panelBtnGlass: {
+    height: 50, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+    marginTop: 6, overflow: 'hidden', borderWidth: 1,
+    shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
+  },
+  panelBtnGlassTxt: { fontFamily: fonts.sansBold, fontSize: 15.5, letterSpacing: 0.2 },
+  panelCloseBtn: {
+    position: 'absolute', top: 10, right: 10, zIndex: 10,
+    width: 26, height: 26, borderRadius: 13,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(245,239,227,0.10)',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.18)',
+  },
+  panelCloseTxt: { fontFamily: fonts.sansBold, fontSize: 18, color: CREAM, lineHeight: 20, marginTop: -2 },
+  panelBtnGhost: {
+    height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 2,
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.22)',
+  },
+  panelBtnGhostTxt: { fontFamily: fonts.sansBold, fontSize: 14, color: 'rgba(245,239,227,0.8)' },
+  swapStatusRow: {
+    marginTop: 2, marginBottom: 6, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12,
+    backgroundColor: 'rgba(245,239,227,0.06)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)',
+    alignItems: 'center',
+  },
+  swapStatusTxt: { fontFamily: fonts.sansBold, fontSize: 14, color: '#f5efe3', letterSpacing: 0.2 },
+  swapStatusSub: {
+    fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.6)', marginTop: 3,
+  },
+  panelHelperTxt: {
+    fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.6)',
+    textAlign: 'center', marginBottom: 4, marginTop: -2, lineHeight: 18,
+  },
+  swapInlineList: { gap: 8, marginTop: 4 },
+  swapInlineItem: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: 'rgba(245,239,227,0.06)',
+    borderWidth: 1, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12,
+  },
+  swapInlineIcon: {
+    width: 40, height: 40, borderRadius: 12, borderWidth: 1,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  swapInlineLine: { fontFamily: fonts.sansSemibold, fontSize: 14, color: '#f5efe3' },
+  swapInlineSub: { fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.6)', marginTop: 1 },
+  swapInlineAccent: { fontFamily: fonts.sansBold },
+  // ── two-column swap picker ──────────────────────────────────────────────
+  panelCardWide: { width: 328 },
+  swapGrid: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  swapCol: { flex: 1, gap: 6 },
+  swapColHead: {
+    fontFamily: fonts.sansBold, fontSize: 10.5, letterSpacing: 0.9,
+    color: 'rgba(245,239,227,0.55)', textAlign: 'center', marginBottom: 4,
+  },
+  swapChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingVertical: 8, paddingHorizontal: 8, borderRadius: 12, borderWidth: 1,
+  },
+  swapChipIcon: {
+    width: 26, height: 26, borderRadius: 8, borderWidth: 1,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  swapChipLabel: { flex: 1, fontFamily: fonts.sansSemibold, fontSize: 13, color: CREAM },
+  swapPreview: {
+    marginTop: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12,
+    backgroundColor: 'rgba(245,239,227,0.05)',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.12)',
+  },
+  swapPreviewLine: {
+    fontFamily: fonts.sansSemibold, fontSize: 13.5, color: CREAM,
+    textAlign: 'center', lineHeight: 19,
+  },
+  swapPreviewAccent: { fontFamily: fonts.sansBold },
+
+  // ── SwapPicker modal ─────────────────────────────────────────────────────
+  swapBackdrop: {
+    flex: 1, backgroundColor: 'rgba(6,3,1,0.62)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24,
+  },
+  swapCard: {
+    alignSelf: 'stretch', backgroundColor: 'rgba(30,21,12,0.38)', borderRadius: 26,
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.16)', overflow: 'hidden',
+    paddingHorizontal: 22, paddingTop: 26, paddingBottom: 18,
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 28, shadowOffset: { width: 0, height: 14 }, elevation: 14,
+  },
+  swapCardTint: { backgroundColor: 'rgba(20,14,8,0.34)', borderRadius: 26 },
+  swapLead: {
+    fontFamily: fonts.serifSemibold, fontSize: 19, color: '#f5efe3',
+    textAlign: 'center', lineHeight: 25, marginTop: 2, marginBottom: 16, paddingHorizontal: 6,
+  },
+  swapLeadAccent: { fontFamily: fonts.serifSemibold },
+  swapList: { gap: 10 },
+  swapEmpty: {
+    fontFamily: fonts.sans, fontSize: 13.5, color: 'rgba(245,239,227,0.6)', textAlign: 'center', paddingVertical: 24,
+  },
+  swapItem: {
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    backgroundColor: 'rgba(245,239,227,0.06)',
+    borderWidth: 1, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14,
+  },
+  swapItemIcon: {
+    width: 44, height: 44, borderRadius: 13, borderWidth: 1,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  swapItemLabel: { fontFamily: fonts.sansSemibold, fontSize: 15, color: '#f5efe3' },
+  swapItemAccent: { fontFamily: fonts.sansBold },
+  swapItemSub: { fontFamily: fonts.sans, fontSize: 12.5, color: 'rgba(245,239,227,0.6)', marginTop: 2 },
+  swapItemArrow: { fontFamily: fonts.sansBold, fontSize: 20, marginRight: 4 },
+  swapFootHint: {
+    fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,239,227,0.45)',
+    textAlign: 'center', marginTop: 14, letterSpacing: 0.3,
+  },
+  swapCancel: { marginTop: 6, paddingVertical: 10, alignItems: 'center' },
+  swapCancelTxt: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.55)' },
+
+  // ── IncomingSwapBanner (compact glass card) ──────────────────────────────
+  incomingWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'stretch' },
+  incomingGlow: {
+    position: 'absolute', top: -4, left: 4, right: 4, bottom: -4,
+    borderRadius: 20,
+    shadowColor: '#f0895f', shadowOpacity: 1, shadowRadius: 22, shadowOffset: { width: 0, height: 0 },
+    backgroundColor: 'rgba(240,137,95,0.001)', // transparent so only the shadow bleeds
+  },
+  incomingCard: {
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(24,17,10,0.35)',
+    borderWidth: 1, borderColor: 'rgba(127,192,122,0.5)',
+    borderRadius: 22, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 16,
+    gap: 12, overflow: 'hidden',
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 28, shadowOffset: { width: 0, height: 12 },
+  },
+  incomingTint: { backgroundColor: 'rgba(20,14,8,0.32)', borderRadius: 22 },
+  incomingLead: {
+    fontFamily: fonts.sansSemibold, fontSize: 12, color: 'rgba(245,239,227,0.55)',
+    letterSpacing: 0.8, textTransform: 'uppercase', textAlign: 'center',
+  },
+  incomingLeadName: { color: CREAM },
+  incomingBody: {
+    fontFamily: fonts.serifSemibold, fontSize: 17, color: CREAM,
+    textAlign: 'center', lineHeight: 24, marginTop: -2,
+  },
+  incomingHl: { fontFamily: fonts.serifSemibold },
+  incomingRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  incomingBtn: {
+    flex: 1, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+  },
+  incomingBtnGhost: {
+    backgroundColor: 'transparent',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.22)',
+  },
+  incomingBtnGhostTxt: { fontFamily: fonts.sansSemibold, fontSize: 14, color: 'rgba(245,239,227,0.72)' },
+  incomingBtnAccept: { backgroundColor: LEAF },
+  incomingBtnAcceptTxt: { fontFamily: fonts.sansBold, fontSize: 14.5, color: '#12200f' },
 
   moodCard: {
     flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', maxWidth: 172,
@@ -1552,16 +2758,21 @@ const styles = StyleSheet.create({
   },
   coinChipIcon: { width: 18, height: 18 },
   coinChipText: { fontFamily: fonts.sansSemibold, fontSize: 13, color: CREAM },
-  giftBackdrop: { flex: 1, backgroundColor: 'rgba(10,7,4,0.85)', alignItems: 'center', justifyContent: 'center', padding: 30 },
-  giftSheet: { width: '100%', maxWidth: 340, backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, padding: 22, alignItems: 'center' },
-  giftSheetTitle: { fontFamily: fonts.serif, fontSize: 21, color: '#f5efe3', textAlign: 'center' },
-  giftSheetBody: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,239,227,0.65)', textAlign: 'center', marginTop: 8, lineHeight: 20 },
-  giftSheetRow: { flexDirection: 'row', gap: 12, marginTop: 20, alignSelf: 'stretch' },
-  giftBtn: { flex: 1, paddingVertical: 12, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  giftBtnGhost: { borderWidth: 1, borderColor: 'rgba(245,239,227,0.25)' },
+  giftBackdrop: { flex: 1, backgroundColor: 'rgba(10,7,4,0.85)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 24 },
+  giftSheet: { width: '100%', maxWidth: 340, backgroundColor: '#20160c', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)', borderRadius: 22, padding: 20, alignItems: 'center' },
+  giftSheetTitle: { fontFamily: fonts.serif, fontSize: 20, color: '#f5efe3', textAlign: 'center' },
+  giftSheetBody: { fontFamily: fonts.sans, fontSize: 13.5, color: 'rgba(245,239,227,0.65)', textAlign: 'center', marginTop: 8, lineHeight: 19 },
+  giftSheetRow: { flexDirection: 'row', gap: 10, marginTop: 18, alignSelf: 'stretch' },
+  // Ghost "Not now" stays a compact fixed width so the primary CTA gets the
+  // room it needs on iPhone SE. Primary flexes.
+  giftBtn: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  giftBtnGhost: { borderWidth: 1, borderColor: 'rgba(245,239,227,0.25)', minWidth: 84 },
   giftBtnGhostText: { fontFamily: fonts.sansSemibold, fontSize: 14, color: '#f5efe3' },
-  giftBtnPrimary: { backgroundColor: '#e8a3c4' },
+  giftBtnPrimary: { backgroundColor: '#e8a3c4', flex: 1, flexShrink: 1 },
+  giftBtnPrimaryRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
   giftBtnPrimaryText: { fontFamily: fonts.sansSemibold, fontSize: 14, color: '#241811' },
+  giftBtnPrimaryDot: { fontFamily: fonts.sansSemibold, fontSize: 14, color: 'rgba(36,24,17,0.55)' },
+  giftBtnCoin: { width: 15, height: 15 },
   giftSentLine: { fontFamily: fonts.serif, fontSize: 19, color: '#f5efe3', textAlign: 'center', lineHeight: 26 },
   giftSheetHint: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,239,227,0.55)', textAlign: 'center', marginTop: 10, lineHeight: 19 },
   ritual: { alignItems: 'center', marginTop: 2 },
@@ -1583,23 +2794,60 @@ const styles = StyleSheet.create({
   ctaDone: { marginTop: 6, paddingHorizontal: 18, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(127,192,122,0.16)', borderWidth: 1, borderColor: 'rgba(127,192,122,0.4)' },
   ctaDoneTxt: { fontFamily: fonts.sansSemibold, fontSize: 13.5, color: LEAF },
   invitePillText: { fontFamily: fonts.sansSemibold, fontSize: 14.5, color: ACCENT },
-  // compact growth progress card at the bottom - taps through to Growth
+  // compact growth progress card at the bottom - taps through to Wardrobe.
+  // Fixed-width so it hugs the "now / next / bar" content instead of stretching.
   footerCard: {
-    marginTop: 10, width: 196, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 15, gap: 6,
-    backgroundColor: 'rgba(20,14,8,0.66)', borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)',
+    marginTop: 8, alignSelf: 'center',
+    width: 200,
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, gap: 2,
+    backgroundColor: 'rgba(20,14,8,0.42)',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)',
+    overflow: 'hidden',
+    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
   },
+  footerCardTint: { flex: 1, backgroundColor: 'rgba(20,14,8,0.28)' },
   footerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   footer: {
     fontFamily: fonts.mono, fontSize: 10.5, color: 'rgba(245,239,227,0.72)', letterSpacing: 0.3,
   },
-  footerBarRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  footerSkin: { fontFamily: fonts.mono, fontSize: 9, letterSpacing: 0.2, textAlign: 'center' },
+  footerSkinDim: { color: 'rgba(245,239,227,0.5)' },
+  footerSkinStrong: { color: CREAM },
+  footerSkinAccent: { color: LEAF, fontFamily: fonts.mono },
+  footerBarRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
   footerLeaf: {
-    width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
+    width: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(127,192,122,0.9)',
   },
-  footerLeafTxt: { fontSize: 9 },
-  footerBar: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(245,239,227,0.16)' },
-  footerBarFill: { height: 4, borderRadius: 2, backgroundColor: LEAF },
+  footerLeafTxt: { fontSize: 8 },
+  footerBar: {
+    flex: 1, height: 4, borderRadius: 2, overflow: 'hidden',
+    backgroundColor: 'rgba(245,239,227,0.12)',
+  },
+  footerBarFill: {
+    height: '100%', borderRadius: 2,
+    backgroundColor: LEAF,
+  },
+  footerBarGloss: {
+    position: 'absolute', top: 0, left: 0, right: 0, height: 1,
+    backgroundColor: 'rgba(255,255,255,0.14)', borderTopLeftRadius: 2, borderTopRightRadius: 2,
+  },
+
+  // Bottom-center glass chip that replaced the old streak/skin footer card.
+  // Distinct from the top-right `coinChip` — this one is a wider pill and
+  // routes to the Accessories shop, not the coin store.
+  shopChip: {
+    marginTop: 8, alignSelf: 'center', flexDirection: 'row', alignItems: 'center',
+    gap: 8, paddingLeft: 10, paddingRight: 14, paddingVertical: 8, borderRadius: 999,
+    backgroundColor: 'rgba(20,14,8,0.42)',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.14)',
+    overflow: 'hidden',
+    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
+  },
+  shopChipTint: { flex: 1, backgroundColor: 'rgba(20,14,8,0.28)' },
+  shopChipIcon: { width: 16, height: 16 },
+  shopChipCount: { fontFamily: fonts.sansBold, fontSize: 13.5, color: CREAM },
+  shopChipHint: { fontFamily: fonts.mono, fontSize: 10, color: 'rgba(245,239,227,0.55)', letterSpacing: 0.4, marginLeft: 4 },
 
   modalScrim: { flex: 1, backgroundColor: 'rgba(8,5,3,0.6)', justifyContent: 'flex-end' },
   inviteSheet: {
@@ -1646,5 +2894,96 @@ const styles = StyleSheet.create({
   dangerBtn: {
     alignSelf: 'stretch', height: 56, borderRadius: 28, marginTop: 16, backgroundColor: '#b23b2a',
     alignItems: 'center', justifyContent: 'center',
+  },
+
+  // Doodle unlock modal — full landscape hero on top, content card below.
+  // Card lives in a warm dark surface with a warm border/shadow accent so it
+  // reads as premium, not a generic system alert.
+  doodleBuyBackdrop: {
+    flex: 1, backgroundColor: 'rgba(6,3,1,0.82)',
+    alignItems: 'center', justifyContent: 'center', padding: 18,
+  },
+  doodleBuySheetWrap: {
+    width: '100%', maxWidth: 380,
+    borderRadius: 26, overflow: 'hidden',
+    backgroundColor: '#17100a',
+    borderWidth: 1, borderColor: 'rgba(240,137,95,0.28)',
+    shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 30, shadowOffset: { width: 0, height: 14 },
+  },
+  doodleBuyHeroWrap: {
+    width: '100%', aspectRatio: 1.5, // landscape 3:2
+    backgroundColor: '#150a04',
+  },
+  doodleBuyHero: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  doodleBuyClose: {
+    position: 'absolute', top: 10, right: 10,
+    borderRadius: 999, overflow: 'hidden',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.35)',
+    backgroundColor: 'rgba(6,3,1,0.55)',
+  },
+  doodleBuyCloseInner: {
+    width: 30, height: 30,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  doodleBuyCloseX: {
+    fontFamily: fonts.fredokaSemibold, fontSize: 13, color: CREAM, lineHeight: 15,
+  },
+  doodleBuyContent: {
+    paddingHorizontal: 22, paddingTop: 18, paddingBottom: 18,
+    alignItems: 'center',
+  },
+  doodleBuyChip: {
+    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999,
+    backgroundColor: 'rgba(240,137,95,0.14)',
+    borderWidth: 1, borderColor: 'rgba(240,137,95,0.4)',
+    marginBottom: 12,
+  },
+  doodleBuyChipTxt: {
+    fontFamily: fonts.fredokaSemibold, fontSize: 10.5, letterSpacing: 1.6, color: '#f5c9b5',
+  },
+  doodleBuyTitle: {
+    fontFamily: fonts.fredokaSemibold, fontSize: 22, color: CREAM,
+    textAlign: 'center', lineHeight: 26,
+  },
+  doodleBuyBody: {
+    fontFamily: fonts.fredoka, fontSize: 13.5, color: 'rgba(245,239,227,0.72)',
+    textAlign: 'center', marginTop: 8, lineHeight: 19, paddingHorizontal: 6,
+  },
+  doodleBuyPriceRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+    backgroundColor: 'rgba(245,239,227,0.06)',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.16)',
+    marginTop: 14,
+  },
+  doodleBuyPriceTxt: {
+    fontFamily: fonts.fredokaSemibold, fontSize: 12.5, color: CREAM, letterSpacing: 0.2,
+  },
+  doodleBuyErr: {
+    fontFamily: fonts.fredoka, fontSize: 12.5, color: '#ff8a7a',
+    textAlign: 'center', marginTop: 10,
+  },
+  doodleBuyBtnRow: {
+    flexDirection: 'row', gap: 10, alignSelf: 'stretch', marginTop: 16,
+  },
+  doodleBuyBtn: {
+    flex: 1, height: 46, borderRadius: 23,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  doodleBuyBtnGhost: {
+    backgroundColor: 'rgba(245,239,227,0.06)',
+    borderWidth: 1, borderColor: 'rgba(245,239,227,0.18)',
+  },
+  doodleBuyBtnGhostTxt: {
+    fontFamily: fonts.fredokaSemibold, fontSize: 14, color: CREAM,
+  },
+  doodleBuyBtnPrimary: {
+    backgroundColor: '#f0895f',
+    shadowColor: '#f0895f', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
+  },
+  doodleBuyBtnPrimaryTxt: {
+    fontFamily: fonts.fredokaSemibold, fontSize: 14, color: '#241811',
   },
 });

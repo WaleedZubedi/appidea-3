@@ -111,7 +111,12 @@ export const useAuth = create<AuthState>((set) => ({
 
   signInWithProvider: async (provider) => {
     if (!supabase) return 'offline';
-    const redirectTo = Linking.createURL('/auth-callback');
+    // Hardcoded to match Supabase's Redirect URLs whitelist exactly.
+    // `Linking.createURL('/auth-callback')` returns `bixi:///auth-callback`
+    // (three slashes because the path starts with /), which doesn't match
+    // the whitelisted `bixi://auth-callback` (two slashes), causing Supabase
+    // to fall back to the Site URL - user lands on bixi.world.
+    const redirectTo = 'bixi://auth-callback';
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo, skipBrowserRedirect: true },
@@ -120,7 +125,15 @@ export const useAuth = create<AuthState>((set) => ({
     if (!data?.url) return 'no auth url';
     const res = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
     if (res.type !== 'success' || !res.url) return 'cancelled';
-    const { error: exErr } = await supabase.auth.exchangeCodeForSession(res.url);
+    // Extract just the `?code=` value. Passing the full URL to
+    // exchangeCodeForSession can trip newer supabase-js versions into looking up
+    // the wrong verifier, which surfaces as "invalid flow state" from the server.
+    let code: string | null = null;
+    try {
+      code = new URL(res.url).searchParams.get('code');
+    } catch { /* URL parse failed - fall through to 'no code' */ }
+    if (!code) return 'no code returned';
+    const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
     return exErr?.message ?? null;
   },
 

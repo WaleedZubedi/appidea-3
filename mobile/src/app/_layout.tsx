@@ -4,6 +4,11 @@ import {
   Fraunces_600SemiBold,
 } from '@expo-google-fonts/fraunces';
 import {
+  Fredoka_400Regular,
+  Fredoka_500Medium,
+  Fredoka_600SemiBold,
+} from '@expo-google-fonts/fredoka';
+import {
   HankenGrotesk_400Regular,
   HankenGrotesk_500Medium,
   HankenGrotesk_600SemiBold,
@@ -21,19 +26,26 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, AppState, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { colors } from '@/theme';
 import { BixiLoader } from '@/ui/BixiLoader';
-import { preloadAssets } from '@/lib/preload';
+import { preloadCritical, preloadRest } from '@/lib/preload';
 import { DevReset } from '@/ui/DevReset';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
+import { UpdateModal } from '@/ui/UpdateModal';
+import { OtaWatermark } from '@/ui/OtaWatermark';
+import { checkForUpdate, type UpdatePromptState } from '@/lib/appUpdate';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useBixi } from '@/game/store';
 import { actHydrate } from '@/game/actions';
 import { DEV_TOOLS, IS_ONLINE } from '@/lib/config';
 import { useAuth } from '@/lib/session';
 import { configureIAP, iapLogin, iapLogout } from '@/lib/iap';
 import { identifyUser, posthog, resetAnalytics, trackScreen } from '@/lib/analytics';
+import { notifStatus, registerForPush } from '@/lib/push';
+import { setPushToken } from '@/lib/api';
 
 /** fires a PostHog screen event on every route change + ties events to the
  * signed-in person (and forgets them on sign-out). */
@@ -52,8 +64,6 @@ export default function RootLayout() {
   const authReady = useAuth((s) => s.ready);
   const userId = useAuth((s) => s.userId);
   const initAuth = useAuth((s) => s.init);
-  const [synced, setSynced] = useState(!IS_ONLINE);
-
   useEffect(() => {
     initAuth();
   }, [initAuth]);
@@ -68,18 +78,33 @@ export default function RootLayout() {
   // RevenueCat (in-app coin purchases): configure once, then tie the SDK identity
   // to the Supabase user so the purchase webhook credits the right pair-wallet.
   useEffect(() => { configureIAP(); }, []);
+
+  // Silent token sync: if OS permission is already granted (e.g. from onboarding,
+  // or toggled directly in Settings) but we never registered/saved a token - the
+  // ask-modal only fires when permission is NOT yet granted, so a user who said
+  // yes some other way could otherwise never get a token on file. No UI, no ask.
+  useEffect(() => {
+    if (!IS_ONLINE || !userId) return;
+    void (async () => {
+      const { granted } = await notifStatus();
+      if (!granted) return;
+      const token = await registerForPush();
+      if (token) { try { await setPushToken(token); } catch {} }
+    })();
+  }, [userId]);
   useEffect(() => {
     if (userId) void iapLogin(userId);
     else void iapLogout();
   }, [userId]);
 
-  // for a signed-in online user, pull server state before rendering routes
+  // Signed-in online user: refresh from server IN THE BACKGROUND. Splash no
+  // longer waits for this - AsyncStorage rehydration has already restored the
+  // last-known pair/vitals, and hydrate() paints authoritative server values
+  // over the top when they arrive. Cuts ~0.5-3s off the splash on flaky nets.
   useEffect(() => {
     if (!IS_ONLINE) return;
     if (authReady && userId) {
-      actHydrate().catch(() => {}).finally(() => setSynced(true));
-    } else if (authReady && !userId) {
-      setSynced(true);
+      void actHydrate().catch(() => {});
     }
   }, [authReady, userId]);
 
@@ -97,6 +122,9 @@ export default function RootLayout() {
     Fraunces_400Regular,
     Fraunces_500Medium,
     Fraunces_600SemiBold,
+    Fredoka_400Regular,
+    Fredoka_500Medium,
+    Fredoka_600SemiBold,
     HankenGrotesk_400Regular,
     HankenGrotesk_500Medium,
     HankenGrotesk_600SemiBold,
@@ -107,27 +135,41 @@ export default function RootLayout() {
 
   // Once fonts are ready we hand off from the native splash to our own
   // BixiLoader (same art + cute status lines) so the wait feels alive rather
-  // than a frozen image. minShown guarantees at least one line is readable.
+  // than a frozen image. minShown is now short (800ms) - just enough to see
+  // one loader message on warm launches instead of a jarring flash. On cold
+  // launches the other gates take longer anyway, so 800ms is a floor not a cap.
   const [minShown, setMinShown] = useState(false);
   useEffect(() => {
     if (!fontsLoaded) return;
     SplashScreen.hideAsync().catch(() => {});
-    const t = setTimeout(() => setMinShown(true), 3000);
+    const t = setTimeout(() => setMinShown(true), 1500);
     return () => clearTimeout(t);
   }, [fontsLoaded]);
 
-  // preload every heavy asset (videos + wardrobe art) during the loader so they
-  // appear instantly in-app. Safety timeout so a slow dev Metro can't hang splash.
-  const [assetsReady, setAssetsReady] = useState(false);
+  // Two-tier asset preload:
+  //   • CRITICAL (blocks splash): idle posters/videos + core icons + splash — ~15 files.
+  //   • REST (background, no block): every care/gift/ritual/other-skin/wardrobe/growth/
+  //     onboarding asset. Fires the moment critical resolves so it's warm well before
+  //     the user taps into anything that needs it.
+  // 8s safety cap on critical (was 20s on the full set) — with only ~15 local files
+  // this should always finish in a couple hundred ms in practice.
+  const [criticalReady, setCriticalReady] = useState(false);
   useEffect(() => {
     let done = false;
-    const finish = () => { if (!done) { done = true; setAssetsReady(true); } };
-    preloadAssets().finally(finish);
-    const t = setTimeout(finish, 20000);
+    const finish = () => {
+      if (done) return;
+      done = true;
+      setCriticalReady(true);
+      // fire the rest AFTER the critical batch resolves so we're not racing
+      // for I/O on the same launch tick.
+      void preloadRest();
+    };
+    preloadCritical().finally(finish);
+    const t = setTimeout(finish, 8000);
     return () => clearTimeout(t);
   }, []);
 
-  const ready = fontsLoaded && hydrated && authReady && synced && minShown && assetsReady;
+  const ready = fontsLoaded && hydrated && authReady && minShown && criticalReady;
 
   // keep the loader on top and cross-fade it out only AFTER the home has mounted
   // + painted underneath, so there's never a bare/blank frame between the two.
@@ -141,6 +183,38 @@ export default function RootLayout() {
     }, 280); // let the home paint its first frame first
     return () => clearTimeout(t);
   }, [ready, loaderOpacity]);
+
+  // App-update check. Fetch min/latest binary version from Supabase on launch
+  // and again on foreground. Soft prompts are silenced per-version via
+  // AsyncStorage so we don't nag users who tapped "Not now". Hard prompts
+  // ignore that (security/breaking release), always show.
+  const [update, setUpdate] = useState<UpdatePromptState>({
+    mode: 'none', latestVersion: '', currentVersion: '', message: null,
+  });
+  const [updateOpen, setUpdateOpen] = useState(false);
+  useEffect(() => {
+    if (!IS_ONLINE) return;
+    const run = async () => {
+      const s = await checkForUpdate();
+      setUpdate(s);
+      if (s.mode === 'none') { setUpdateOpen(false); return; }
+      if (s.mode === 'hard') { setUpdateOpen(true); return; }
+      // soft: skip if user dismissed this exact latestVersion already
+      const dismissedFor = await AsyncStorage.getItem('bixi.updateDismissedFor').catch(() => null);
+      if (dismissedFor !== s.latestVersion) setUpdateOpen(true);
+    };
+    void run();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void run();
+    });
+    return () => sub.remove();
+  }, []);
+  const dismissUpdate = () => {
+    setUpdateOpen(false);
+    if (update.mode === 'soft') {
+      void AsyncStorage.setItem('bixi.updateDismissedFor', update.latestVersion).catch(() => {});
+    }
+  };
 
   if (!fontsLoaded) return null; // native splash still covers the screen
 
@@ -160,6 +234,13 @@ export default function RootLayout() {
       </Stack>
       <Tracker />
       {DEV_TOOLS && <DevReset />}
+      <UpdateModal
+        visible={updateOpen}
+        mode={update.mode}
+        latestVersion={update.latestVersion}
+        message={update.message}
+        onDismiss={dismissUpdate}
+      />
     </SafeAreaProvider>
   );
 
@@ -173,17 +254,19 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#140e08' }}>
-      <ErrorBoundary>
-        {app}
-        {showLoader && (
-          <Animated.View
-            style={[StyleSheet.absoluteFill, { opacity: loaderOpacity }]}
-            pointerEvents={ready ? 'none' : 'auto'}
-          >
-            <BixiLoader />
-          </Animated.View>
-        )}
-      </ErrorBoundary>
+      <BottomSheetModalProvider>
+        <ErrorBoundary>
+          {app}
+          {showLoader && (
+            <Animated.View
+              style={[StyleSheet.absoluteFill, { opacity: loaderOpacity }]}
+              pointerEvents={ready ? 'none' : 'auto'}
+            >
+              <BixiLoader />
+            </Animated.View>
+          )}
+        </ErrorBoundary>
+      </BottomSheetModalProvider>
     </GestureHandlerRootView>
   );
 }

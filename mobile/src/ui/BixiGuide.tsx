@@ -1,11 +1,9 @@
 /**
  * "How to keep {name} happy" guide, opened from the mood status.
  * Explains the current model: mood is a blend of Feed, Water and Bond, every
- * action nudges a meter (each on a 60-min cooldown), the daily ritual adds a
- * mood boost and grows the streak (only when both keepers do it), and letting
- * the meters drain drops his mood. Ends with a CTA to the growth page.
+ * action nudges a meter (each on a 60-min cooldown), and the daily ritual adds
+ * a small mood boost. New looks are cosmetic and live in the Accessories tab.
  */
-import { useRouter } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -46,10 +44,7 @@ export function BixiGuide({ visible, onClose, bixiName = 'Bixi', paired = false 
   visible: boolean; onClose: () => void; bixiName?: string; paired?: boolean;
 }) {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const name = bixiName?.trim() ? bixiName.trim() : 'Bixi';
-
-  const goGrowth = () => { onClose(); router.push('/growth'); };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -87,26 +82,17 @@ export function BixiGuide({ visible, onClose, bixiName = 'Bixi', paired = false 
             <View style={styles.callout}>
               <Text style={styles.calloutTxt}>
                 Tap {name} once a day for his <Text style={[styles.b, { color: ACCENT }]}>ritual</Text>. It gives
-                him a solid mood boost (about <Text style={styles.b}>2%</Text>) and grows your{' '}
-                <Text style={styles.b}>streak</Text>, and the streak is what makes {name} grow.
+                him a solid mood boost (about <Text style={styles.b}>2%</Text>) and quietly earns you a few coins.
               </Text>
             </View>
             {paired ? (
-              <Bullet t={`The streak only moves when both of you do the ritual, so give your person a nudge.`} />
+              <Bullet t={`Little rituals go further when both of you show up, so give your person a nudge.`} />
             ) : null}
-            <Bullet t={'Miss a day and the streak drops back to zero. There is no grace, so show up.'} />
+            <Bullet t={`Coins live in a shared wallet. Spend them on gifts, or on new looks for ${name} in the Accessories tab.`} />
 
             <Text style={styles.section}>CONSISTENCY IS THE WHOLE GAME</Text>
             <Bullet t={`His meters quietly drain a little every day. Care daily and ${name} thrives. Disappear and he drifts, then wilts.`} />
             <Bullet t={'Small and steady wins. A minute a day is plenty to keep him glowing.'} />
-
-            {/* CTA to the growth page */}
-            <Text style={styles.ctaHint}>Curious how far he can go?</Text>
-            <Pressable onPress={goGrowth} style={({ pressed }) => [styles.ctaBtn, pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] }]}>
-              <Text style={styles.ctaEmoji}>🌱</Text>
-              <Text style={styles.ctaTxt}>See {name}'s growth journey</Text>
-              <Text style={styles.ctaArrow}>→</Text>
-            </Pressable>
           </ScrollView>
         </View>
       </View>

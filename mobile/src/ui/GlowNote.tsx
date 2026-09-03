@@ -1,8 +1,8 @@
 /**
  * GlowNote - a small glowing sticky note on Home. It shows the note your partner
- * left for you (if any, within the last 6h) and taps open a tiny composer to
- * write one back. One note per keeper every 6 hours (server-enforced), capped to
- * a short length, and it disappears 6 hours after it was written.
+ * left for you (if any, within the last 24h) and taps open a tiny composer to
+ * write one back. One note per keeper every 2 hours (server-enforced), capped to
+ * a short length, and it disappears 24 hours after it was written.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -10,12 +10,14 @@ import {
   ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, Rect } from 'react-native-svg';
 
 import { fonts } from '@/theme';
 import { useBixi } from '@/game/store';
-import { addNote, fetchNotes, subscribeToNotes, type Note } from '@/lib/api';
+import { addNote, fetchNotes, reportNoteRpc, subscribeToNotes, type Note } from '@/lib/api';
 import { track } from '@/lib/analytics';
 import { DEV_TOOLS } from '@/lib/config';
+import { NoteSentHintCard } from './NoteSentHint';
 
 const CREAM = '#f5efe3';
 const DIM = 'rgba(245,239,227,0.55)';
@@ -41,7 +43,7 @@ const NOTE_TTL_MS = 24 * 60 * 60 * 1000; // a note stays for 24h (or until a new
 // one note per keeper every 2h in production; ~5s on dev/preview builds so the
 // colour feature is testable without waiting (DEV_TOOLS is false in production)
 const NOTE_COOLDOWN_MS = DEV_TOOLS ? 5 * 1000 : 2 * 60 * 60 * 1000;
-const MAX_LEN = 100;
+const MAX_LEN = 500;
 
 function countdown(ms: number): string {
   const s = Math.ceil(ms / 1000);
@@ -73,6 +75,11 @@ export function GlowNote({
   const [now, setNow] = useState(Date.now());
   const [sendErr, setSendErr] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  // When true, the composer swaps its body for the inline "note sent" hint.
+  // Inline (not a separate Modal) to avoid the iOS Modal-stacking bug that
+  // left the note card uninteractable after the second Modal dismissed.
+  const [showHint, setShowHint] = useState(false);
+  const hintDismissed = useBixi((s) => s.noteSentHintDismissed);
   const [showAll, setShowAll] = useState(false); // "view all" - notes from the last 7 days
   const [reported, setReported] = useState<Set<string>>(new Set());
   // the "Sent" auto-close timer - tracked so reopening/unmounting cancels it
@@ -102,21 +109,33 @@ export function GlowNote({
     [notes, selfId, now, reported]
   );
 
-  // Report an objectionable note (Apple UGC 1.2): log it, then hide it. Since a
-  // note is 1:1 between two paired people, reporting also offers to unpair.
+  // Report an objectionable note (Apple UGC 1.2). Server-side (migration 0049):
+  // records the report, auto-hides the note for BOTH keepers, and lands in the
+  // admin REPORTS tab for review. Local `reported` set is a belt-and-suspenders
+  // hide-on-tap in case the realtime refetch races the modal close.
   const reportNote = (note: Note) => {
     Alert.alert(
       'Report this note?',
-      'It will be hidden and flagged for review. You can also mute or leave your co-parent in the You tab.',
+      'It will be hidden immediately for both of you and sent to the Bixi team for review. You can also mute or leave your co-parent in the You tab.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Report',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
             track('note_reported', { note_id: note.id });
             setReported((s) => new Set(s).add(note.id));
             onClose();
+            try {
+              await reportNoteRpc(note.id, null);
+            } catch (e) {
+              // surface the failure so the user knows the flag didn't land;
+              // the local hide still holds so they don't see it in the meantime.
+              const msg = (e as { message?: string })?.message ?? '';
+              if (!/cannot_report_own_note|not_authenticated/i.test(msg)) {
+                Alert.alert('Couldn’t send report', 'Please check your connection and try again.');
+              }
+            }
           },
         },
       ]
@@ -130,7 +149,7 @@ export function GlowNote({
     [notes, now]
   );
 
-  // my last note → 6h send cooldown
+  // my last note → 2h send cooldown
   const myLastAt = useMemo(
     () => notes.reduce((mx, n) => (n.author_id === selfId ? Math.max(mx, new Date(n.created_at).getTime()) : mx), 0),
     [notes, selfId]
@@ -157,7 +176,8 @@ export function GlowNote({
 
   const openIt = () => {
     if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
-    setSent(false); setSendErr(null); setShowAll(false); useBixi.getState().markNotesRead(); onOpen();
+    setSent(false); setShowHint(false); setSendErr(null); setShowAll(false);
+    useBixi.getState().markNotesRead(); onOpen();
   };
 
   const send = async () => {
@@ -170,11 +190,17 @@ export function GlowNote({
       setText('');
       const n = await fetchNotes(pairId);
       setNotes(n);
-      // you don't see your own note on your home, so confirm it landed, then
-      // gently close the composer
+      // You don't see your own note on Home, so confirm it landed. Two paths:
+      //  1. Hint dismissed forever → brief "Sent" inline text then auto-close.
+      //  2. First few sends → swap the composer body for the hint card, user
+      //     taps "Got it" to close (no Modal stacking, iOS keeps behaving).
       setSent(true);
       if (closeTimer.current) clearTimeout(closeTimer.current);
-      closeTimer.current = setTimeout(() => { setSent(false); onClose(); }, 1500);
+      if (hintDismissed) {
+        closeTimer.current = setTimeout(() => { setSent(false); onClose(); }, 1500);
+      } else {
+        setShowHint(true);
+      }
     } catch (e) {
       const m = (e as { message?: string })?.message ?? '';
       setSendErr(m.includes('note_cooldown')
@@ -204,10 +230,27 @@ export function GlowNote({
 
       {/* the composer */}
       <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
           <Pressable style={styles.scrim} onPress={onClose}>
             <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]} onPress={() => {}}>
               <View style={styles.grip} />
+
+              {showHint ? (
+                // Inline "note sent" confirmation - replaces the composer body
+                // so we never stack Modals (see the touch-stuck iOS bug).
+                <NoteSentHintCard
+                  partnerName={partnerName}
+                  onClose={() => {
+                    // IMPORTANT: close the Modal FIRST, then reset showHint/sent
+                    // AFTER the slide-out animation. Resetting them synchronously
+                    // swaps the modal body back to the composer form mid-animation,
+                    // which reads as a "flash of previous screen".
+                    onClose();
+                    setTimeout(() => { setShowHint(false); setSent(false); }, 320);
+                  }}
+                />
+              ) : (
+              <>
               <View style={styles.headerRow}>
                 <Text style={styles.title}>{showAll ? 'Recent notes' : `A note for ${partnerName}`}</Text>
                 <Pressable onPress={() => setShowAll((v) => !v)} hitSlop={8}>
@@ -232,7 +275,7 @@ export function GlowNote({
                 </ScrollView>
               ) : (
               <>
-              <Text style={styles.seenHint}>Only {partnerName} sees this - it shows up on their home 🌱</Text>
+              <Text style={styles.seenHint}>Only {partnerName} sees this, it shows up on their home.</Text>
 
               {partnerNote && (
                 <View style={[styles.readCard, { backgroundColor: paletteFor(partnerNote.color).paper }]}>
@@ -297,6 +340,8 @@ export function GlowNote({
               <Pressable onPress={onClose} style={styles.cancel} hitSlop={8}>
                 <Text style={styles.cancelTxt}>Close</Text>
               </Pressable>
+              </>
+              )}
             </Pressable>
           </Pressable>
         </KeyboardAvoidingView>
@@ -304,6 +349,7 @@ export function GlowNote({
     </>
   );
 }
+
 
 const styles = StyleSheet.create({
   // a dark rounded card under the icon row with a glowing coloured border - a

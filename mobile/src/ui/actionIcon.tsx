@@ -3,6 +3,7 @@
  * they always match. `ActionGlyph` renders the right icon for a care-event kind.
  */
 import { Image } from 'expo-image';
+import { BookOpenText } from 'phosphor-react-native';
 import { Text } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
@@ -28,13 +29,10 @@ export function ShowerIcon({ size = 28, color = CREAM }: { size?: number; color?
     </Svg>
   );
 }
+// Phosphor's BookOpenText — an open book with visible lines of text. Rendered
+// in `duotone` so it feels cozy and page-warm rather than flat.
 export function BooksIcon({ size = 28, color = CREAM }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path d="M12 6c-2-1.2-4.5-1.5-7-1v12c2.5-.5 5-.2 7 1 2-1.2 4.5-1.5 7-1V5c-2.5-.5-5-.2-7 1Z" stroke={color} strokeWidth={1.7} strokeLinejoin="round" />
-      <Path d="M12 6v12" stroke={color} strokeWidth={1.7} />
-    </Svg>
-  );
+  return <BookOpenText size={size} color={color} weight="duotone" />;
 }
 export function StretchIcon({ size = 28, color = CREAM }: { size?: number; color?: string }) {
   return (

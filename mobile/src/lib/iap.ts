@@ -12,13 +12,19 @@
 import { Platform } from 'react-native';
 import Purchases, { PRODUCT_CATEGORY, type PurchasesStoreProduct } from 'react-native-purchases';
 
-import { REVENUECAT_APPLE_KEY } from './config';
+import { REVENUECAT_APPLE_KEY, REVENUECAT_GOOGLE_KEY } from './config';
 
-/** product id → coins granted (mirror of the server-side coin_products catalog) */
+/** product id → coins granted (mirror of the server-side coin_products catalog).
+ * The 3000 mega-pack ships alongside the paid-skins launch (Radiant costs 1200,
+ * so a single 3000-pack covers a skin + a stack of gifts). Product id is
+ * pending Waleed's App Store Connect config; the row will render but purchase
+ * will no-op until the product exists in the store. */
 export const COIN_PACKS: Record<string, number> = {
-  'world.bixi.coins.100': 100,
-  'world.bixi.coins.300': 300,
-  'world.bixi.coins.700': 700,
+  'world.bixi.coins.100':  100,   // $1.99
+  'world.bixi.coins.300':  300,   // $4.99 — Heart Glasses in one tap
+  'world.bixi.coins.700':  700,   // $9.99
+  'world.bixi.coins.2500': 2500,  // $14.99 — Legendary Bixi in one tap (NEW, pending ASC approval)
+  'world.bixi.coins.7000': 7000,  // $29.99 — whale tier, Legendary + Radiant + Glasses (NEW, pending ASC approval)
 };
 const COIN_IDS = Object.keys(COIN_PACKS);
 
@@ -29,8 +35,15 @@ const COIN_IDS = Object.keys(COIN_PACKS);
  * strikes its gift count through so the monthly value pops. */
 export const MEMBERSHIP_TIERS: { productId: string; coins: number; oneTimeCoins: number }[] = [
   { productId: 'world.bixi.coins.monthly.200',  coins: 200,  oneTimeCoins: 100 },
-  { productId: 'world.bixi.coins.monthly.400b', coins: 400,  oneTimeCoins: 300 },
-  { productId: 'world.bixi.coins.monthly.1200', coins: 1200, oneTimeCoins: 700 },
+  // Bumped 400→600 at $4.99 (was 1.33x uplift, now 2x). Same product ID: existing
+  // subscribers keep paying $4.99 and auto-benefit at next renewal (server catalog
+  // grants 600 now).
+  { productId: 'world.bixi.coins.monthly.400b', coins: 600,  oneTimeCoins: 300 },
+  // Bumped 1200→1500 at $9.99 (was 1.71x uplift, now 2.14x). Same pattern.
+  { productId: 'world.bixi.coins.monthly.1200', coins: 1500, oneTimeCoins: 700 },
+  // NEW whale tier at $14.99 — Legendary in month 1 + perks. Server catalog
+  // seeded inactive until this product goes live in App Store Connect.
+  { productId: 'world.bixi.coins.monthly.4000', coins: 4000, oneTimeCoins: 2500 },
 ];
 const MEMBERSHIP_IDS = MEMBERSHIP_TIERS.map((t) => t.productId);
 /** subscription product id → coins granted (mirror of server-side coin_products) */
@@ -40,11 +53,16 @@ export const MEMBERSHIP_COINS: Record<string, number> = Object.fromEntries(
 
 let configured = false;
 
-/** configure the SDK once (iOS only, native module required). Safe to call anytime. */
+/** configure the SDK once. iOS uses the Apple key + StoreKit, Android uses the
+ * Google key + Play Billing. Web / other platforms no-op. Safe to call anytime. */
 export function configureIAP(): void {
-  if (configured || Platform.OS !== 'ios' || !REVENUECAT_APPLE_KEY) return;
+  if (configured) return;
+  const apiKey = Platform.OS === 'ios' ? REVENUECAT_APPLE_KEY
+    : Platform.OS === 'android' ? REVENUECAT_GOOGLE_KEY
+    : '';
+  if (!apiKey) return;
   try {
-    Purchases.configure({ apiKey: REVENUECAT_APPLE_KEY });
+    Purchases.configure({ apiKey });
     configured = true;
   } catch {
     /* native module missing (Expo Go / old binary) → IAP stays off */

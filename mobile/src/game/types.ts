@@ -18,10 +18,47 @@ export type MoodState =
 /** Growth ladder (Area 7). */
 export type GrowthStage = 'egg' | 'sprout' | 'bud' | 'bloom' | 'fullbloom';
 
-/** Bixi appearance skin (Wardrobe). 'upgraded' unlocks at a 10-day streak. */
-export type BixiStyle = 'original' | 'little' | 'upgraded';
+/** Renderable skin variants — the set BixiHero/GiftDelivery actually have videos for.
+ * Stays narrow so exhaustive `Record<BixiStyle, T>` maps keep working. */
+export type BixiStyle = 'original' | 'little' | 'upgraded' | 'glasses' | 'radiant' | 'legendary';
+
+/** Full catalog of buyable + grandfathered skins tracked on `owned_skins`.
+ * A key in here that isn't in BixiStyle falls back to a known video variant
+ * at the render site (see sync.ts `styleFromSkin`). */
+export type SkinKey = 'original' | 'little' | 'upgraded' | 'glasses' | 'radiant' | 'legendary';
 
 export type RelationshipKind = 'couple' | 'friends' | 'family' | null;
+
+/** The 8 rail care actions that each own a mood-contribution bar (0..12.5). */
+export type CareKind =
+  | 'feed'
+  | 'water'
+  | 'books'
+  | 'scroll'
+  | 'pet'
+  | 'shower'
+  | 'stretch'
+  | 'sun';
+
+export const CARE_KINDS: CareKind[] = [
+  'feed',
+  'water',
+  'books',
+  'scroll',
+  'pet',
+  'shower',
+  'stretch',
+  'sun',
+];
+
+export interface CareLevel {
+  /** mood contribution 0..12.5 (before decay for the current wall-clock moment) */
+  v: number;
+  /** epoch ms of the last tap / decay update; null = never touched */
+  at: number | null;
+}
+
+export type CareLevels = Record<CareKind, CareLevel>;
 
 export interface Keeper {
   id: string;
@@ -107,9 +144,19 @@ export interface BixiState {
   feed: number; // 0..100 consumable vital
   water: number; // 0..100 consumable vital
   vitalsUpdatedAt: number; // last time vitals decay was settled
+  /** LEGACY: per-action bars from the reverted per-action mood attempt. Kept
+   * optional so persisted state that saw the field doesn't fail to hydrate. */
+  careLevels?: CareLevels;
   growthStage: GrowthStage;
-  /** selected appearance skin, shared across the pair (Wardrobe). */
+  /** Currently-worn renderable skin (drives BixiHero/GiftDelivery videos).
+   * Sync coerces server `bixi_style` to a known BixiStyle. */
   bixiStyle: BixiStyle;
+  /** Full catalog of skins this pair owns (grandfathered + purchased).
+   * Persisted; server is source of truth. */
+  ownedSkins?: SkinKey[];
+  /** The catalog key currently equipped (may be 'glasses' while bixiStyle
+   * falls back to 'original' until glasses videos ship). */
+  equippedSkin?: SkinKey;
 
   // streak (rolling ~24h, activity-anchored, unforgiving)
   streak: number;

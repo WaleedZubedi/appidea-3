@@ -29,8 +29,27 @@ import { identifyUser, track } from '@/lib/analytics';
 import { GOOGLE_SIGNIN, PRIVACY_URL, TERMS_URL } from '@/lib/config';
 import { Txt } from '@/ui/primitives';
 
-const HERO = require('../../../assets/growth/song.jpg');
-const HERO_H = Math.round(Dimensions.get('window').height * 0.4);
+const HERO = require('../../../assets/images/signup_hero.jpg');
+// Responsive hero: shrinks aggressively on small phones so the form + social
+// buttons stay above the fold. iPhone SE (667pt) got the "buttons hidden" bug
+// when hero was a flat 40%. Tiered:
+//   • SE/small (<700): 16%   → ~107pt, leaves ~460pt for the form
+//   • mini (700-800):  26%
+//   • standard (800-900): 34%
+//   • Pro Max (900+):  38%
+// Also compact form paddings on small screens (see SMALL below).
+const SCREEN_H = Dimensions.get('window').height;
+const SMALL = SCREEN_H < 700;
+const HERO_H = Math.round(
+  SCREEN_H < 700 ? SCREEN_H * 0.16
+  : SCREEN_H < 800 ? SCREEN_H * 0.26
+  : SCREEN_H < 900 ? SCREEN_H * 0.34
+  : SCREEN_H * 0.38
+);
+const FIELD_H = SMALL ? 46 : 52;
+const FIELD_GAP = SMALL ? 8 : 12;
+const CTA_H = SMALL ? 50 : 56;
+const SOCIAL_H = SMALL ? 44 : 46;
 
 /* ── same tokens as the Home screen ── */
 const BG = '#181009';
@@ -73,6 +92,31 @@ function EyeIcon({ off }: { off?: boolean }) {
       <Path d="M2 12 C4.5 7 8 5 12 5 C16 5 19.5 7 22 12 C19.5 17 16 19 12 19 C8 19 4.5 17 2 12 Z" stroke={FAINT} strokeWidth={1.7} fill="none" />
       <Circle cx={12} cy={12} r={3.1} stroke={FAINT} strokeWidth={1.7} fill="none" />
       {off ? <Line x1={4} y1={4} x2={20} y2={20} stroke={FAINT} strokeWidth={1.7} strokeLinecap="round" /> : null}
+    </Svg>
+  );
+}
+// Sketched sparkles flanking the brand - three little diamond twinkles.
+function Sparkles() {
+  return (
+    <Svg width={30} height={44} viewBox="0 0 30 44">
+      <Path d="M8 6 L9 10 L13 11 L9 12 L8 16 L7 12 L3 11 L7 10 Z" fill={FAINT} />
+      <Path d="M20 20 L20.7 22.5 L23 23 L20.7 23.5 L20 26 L19.3 23.5 L17 23 L19.3 22.5 Z" fill={FAINT} />
+      <Path d="M5 30 L5.7 32.5 L8 33 L5.7 33.5 L5 36 L4.3 33.5 L2 33 L4.3 32.5 Z" fill={FAINT} />
+    </Svg>
+  );
+}
+// Sketched heart outline, hand-drawn feel - sits to the right of the brand.
+function SketchHeart() {
+  return (
+    <Svg width={32} height={30} viewBox="0 0 32 30">
+      <Path
+        d="M16 26 C16 26 4 18 4 10.5 A5.5 5.5 0 0 1 16 8 A5.5 5.5 0 0 1 28 10.5 C28 18 16 26 16 26 Z"
+        stroke={ACCENT}
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        fill="none"
+      />
     </Svg>
   );
 }
@@ -222,7 +266,10 @@ export default function Auth() {
           contentContainerStyle={[styles.scroll, { paddingTop: kbOpen ? insets.top + 8 : 0, paddingBottom: insets.bottom + 20 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          bounces={false}
+          // Allow bounce/scroll so any residual overflow on the very smallest
+          // screens is still reachable. Sizing above should prevent overflow in
+          // the common case, but bouncing is the safety net.
+          bounces={true}
         >
           {/* ── hero: Bixi singing (collapses when the keyboard opens) ── */}
           <View style={[styles.hero, { height: kbOpen ? 0 : HERO_H }]}>
@@ -234,8 +281,14 @@ export default function Auth() {
           </View>
 
           <View style={styles.body}>
-            <Txt style={styles.eyebrow}>{isUp ? 'WELCOME TO' : 'WELCOME BACK TO'}</Txt>
-            <Txt style={styles.brand}>Bixi</Txt>
+            <View style={styles.brandRow}>
+              <Sparkles />
+              <View style={styles.brandInline}>
+                <Txt style={styles.eyebrowInline}>{isUp ? 'WELCOME TO' : 'WELCOME BACK TO'}</Txt>
+                <Txt style={styles.brand}>Bixi</Txt>
+              </View>
+              <SketchHeart />
+            </View>
             <Txt style={styles.sub}>
               {isUp
                 ? 'A tiny companion for the moments you share.'
@@ -345,43 +398,49 @@ export default function Auth() {
               </Pressable>
             </View>
 
-            {/* ── social sign-in ── */}
-            {(Platform.OS === 'ios' && appleAvailable) || GOOGLE_SIGNIN ? (
-              <View style={styles.orRow}>
-                <View style={styles.orLine} />
-                <Txt style={styles.orTxt}>or</Txt>
-                <View style={styles.orLine} />
-              </View>
-            ) : null}
-
-            {Platform.OS === 'ios' && appleAvailable ? (
-              <AppleAuthentication.AppleAuthenticationButton
-                buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
-                cornerRadius={14}
-                style={styles.appleBtn}
-                onPress={handleApple}
-              />
-            ) : null}
-
-            {GOOGLE_SIGNIN ? (
-              <Pressable onPress={handleGoogle} disabled={busy} style={({ pressed }) => [styles.googleBtn, pressed && { opacity: 0.9 }]}>
-                <Svg width={18} height={18} viewBox="0 0 48 48">
-                  <Path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.5-.4-3.5z" />
-                  <Path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 16 19 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-                  <Path fill="#4CAF50" d="M24 44c5.5 0 10.5-2.1 14.3-5.6l-6.6-5.6C29.7 34.6 27 35.6 24 35.6c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.6 39.6 16.2 44 24 44z" />
-                  <Path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.3 5.6l6.6 5.6C41.4 36.9 44 31.1 44 24c0-1.3-.1-2.5-.4-3.5z" />
-                </Svg>
-                <Txt style={styles.googleTxt}>Continue with Google</Txt>
-              </Pressable>
-            ) : null}
-
+            {/* Legal text sits above the social buttons so the buttons can hug the
+                bottom of the screen. Still visible before ANY sign-in action. */}
             <Txt style={styles.legalLine}>
               By continuing you agree to our{' '}
               <Txt style={styles.legalLink} onPress={() => Linking.openURL(TERMS_URL)}>Terms</Txt>
               {' '}and{' '}
               <Txt style={styles.legalLink} onPress={() => Linking.openURL(PRIVACY_URL)}>Privacy Policy</Txt>.
             </Txt>
+
+            {/* ── social sign-in: compact side-by-side under a single label ── */}
+            {(Platform.OS === 'ios' && appleAvailable) || GOOGLE_SIGNIN ? (
+              <View style={styles.socialSection}>
+                <Txt style={styles.socialLabel}>sign in with</Txt>
+                <View style={styles.socialRow}>
+                  {Platform.OS === 'ios' && appleAvailable ? (
+                    <View style={styles.socialHalf}>
+                      <AppleAuthentication.AppleAuthenticationButton
+                        buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                        buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+                        cornerRadius={12}
+                        style={StyleSheet.absoluteFill}
+                        onPress={handleApple}
+                      />
+                    </View>
+                  ) : null}
+                  {GOOGLE_SIGNIN ? (
+                    <Pressable
+                      onPress={handleGoogle}
+                      disabled={busy}
+                      style={({ pressed }) => [styles.googleBtnHalf, pressed && { opacity: 0.9 }]}
+                    >
+                      <Svg width={18} height={18} viewBox="0 0 48 48">
+                        <Path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.5-.4-3.5z" />
+                        <Path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 16 19 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+                        <Path fill="#4CAF50" d="M24 44c5.5 0 10.5-2.1 14.3-5.6l-6.6-5.6C29.7 34.6 27 35.6 24 35.6c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.6 39.6 16.2 44 24 44z" />
+                        <Path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.3 5.6l6.6 5.6C41.4 36.9 44 31.1 44 24c0-1.3-.1-2.5-.4-3.5z" />
+                      </Svg>
+                      <Txt style={styles.googleTxtSmall}>Google</Txt>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -399,8 +458,15 @@ const styles = StyleSheet.create({
 
   body: { paddingHorizontal: 26, marginTop: -6, alignItems: 'center' },
   eyebrow: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 2.5, color: ACCENT, marginBottom: 2 },
-  brand: { fontFamily: fonts.serifSemibold, fontSize: 42, lineHeight: 46, color: CREAM, letterSpacing: -0.5 },
-  sub: { fontFamily: fonts.sans, fontSize: 14.5, lineHeight: 21, color: DIM, marginTop: 8, textAlign: 'center', maxWidth: '92%' },
+  // Inline "WELCOME TO" tucked to the left of Bixi (saves a full row of vertical space).
+  brandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6 },
+  brandInline: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  eyebrowInline: {
+    fontFamily: fonts.mono, fontSize: 9.5, letterSpacing: 2, color: ACCENT,
+    lineHeight: 12, textAlign: 'right', marginBottom: 6,
+  },
+  brand: { fontFamily: fonts.serifSemibold, fontSize: 34, lineHeight: 38, color: CREAM, letterSpacing: -0.5 },
+  sub: { fontFamily: fonts.sans, fontSize: 14, lineHeight: 20, color: DIM, marginTop: 6, textAlign: 'center', maxWidth: '92%' },
 
   inviteBanner: {
     alignSelf: 'stretch', backgroundColor: 'rgba(240,137,95,0.12)',
@@ -413,14 +479,14 @@ const styles = StyleSheet.create({
   field: {
     alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: SURFACE, borderWidth: 1, borderColor: SURFACE_LINE,
-    borderRadius: 14, paddingHorizontal: 16, height: 52, marginTop: 12,
+    borderRadius: 14, paddingHorizontal: 16, height: FIELD_H, marginTop: FIELD_GAP,
   },
   input: { flex: 1, fontFamily: fonts.sans, fontSize: 16, color: CREAM, height: '100%' },
 
   error: { fontFamily: fonts.sans, fontSize: 13.5, color: '#ffb3a0', textAlign: 'center', marginTop: 12 },
 
   ctaWrap: {
-    alignSelf: 'stretch', marginTop: 18, height: 56, borderRadius: 18, overflow: 'hidden',
+    alignSelf: 'stretch', marginTop: SMALL ? 14 : 18, height: CTA_H, borderRadius: 18, overflow: 'hidden',
     shadowColor: ACCENT, shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 9,
   },
   ctaDim: { opacity: 0.5 },
@@ -429,15 +495,19 @@ const styles = StyleSheet.create({
   ctaLabel: { fontFamily: fonts.sansBold, fontSize: 17, color: '#fff', letterSpacing: 0.3 },
   ctaArrow: { position: 'absolute', right: 22 },
 
-  orRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 18 },
-  orLine: { flex: 1, height: 1, backgroundColor: SURFACE_LINE },
-  orTxt: { fontFamily: fonts.sans, fontSize: 13, color: FAINT },
-  appleBtn: { alignSelf: 'stretch', height: 50, marginTop: 14 },
-  googleBtn: {
-    alignSelf: 'stretch', height: 50, marginTop: 10, borderRadius: 14, backgroundColor: '#fff',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+  socialSection: { alignSelf: 'stretch', marginTop: SMALL ? 14 : 20 },
+  socialLabel: {
+    fontFamily: fonts.mono, fontSize: 11, letterSpacing: 2.2, color: FAINT,
+    textAlign: 'center', marginBottom: SMALL ? 8 : 12, textTransform: 'uppercase',
   },
-  googleTxt: { fontFamily: fonts.sansBold, fontSize: 15.5, color: '#1f1f1f' },
+  socialRow: { flexDirection: 'row', gap: 10 },
+  // Apple button is native - wrap it in a sized View so it takes half-width in the row.
+  socialHalf: { flex: 1, height: SOCIAL_H },
+  googleBtnHalf: {
+    flex: 1, height: SOCIAL_H, borderRadius: 12, backgroundColor: '#fff',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  googleTxtSmall: { fontFamily: fonts.sansBold, fontSize: 14.5, color: '#1f1f1f' },
 
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 16 },
   switchText: { fontFamily: fonts.sans, fontSize: 14.5, color: DIM },

@@ -1,16 +1,46 @@
 /**
- * Warm every heavy asset into the on-device cache during the splash/loader, so
- * videos and wardrobe art appear instantly the first time they're used (no
- * mid-app fetch from Metro/bundle). Called once from the root layout while the
- * BixiLoader is showing.
+ * Warm heavy assets into the on-device cache. Split into two tiers so splash
+ * only blocks on the ~10 files needed for Home's first paint; the other ~70
+ * fire in the background right after the app becomes interactive.
+ *
+ * WHY THE SPLIT: for the first ~2s after boot, the user only sees the current
+ * skin's idle poster/video + the action-rail icons + the coin badge. Care /
+ * gift / ritual / other-skin videos aren't rendered until the user taps into
+ * them (or upgrades), which happens seconds later at earliest — plenty of time
+ * for the background wave to warm them up.
  */
 import { Asset } from 'expo-asset';
 
-const MODULES: number[] = [
-  // ── Bixi clips (idle + actions, happy/sad/dormant, rituals, nose, gifts) ──
+// Blocks splash. Everything Home renders in its first paint:
+//   • current-skin idle posters (BixiHero picks one at render time)
+//   • the sad + dormant posters (BixiHero mounts these too)
+//   • current-skin idle videos (first frame shown before video plays)
+//   • care-action icons + coin (visible on Home instantly)
+//   • splash art itself (used elsewhere at boot)
+// This is a superset that guarantees Home never gets a black frame regardless
+// of the user's active skin (we don't know it yet at splash time).
+const CRITICAL: number[] = [
+  require('../../assets/bixi/idle_poster.jpg'),
+  require('../../assets/bixi/up_idle_poster.jpg'),
+  require('../../assets/bixi/lil_idle_poster.jpg'),
+  require('../../assets/bixi/sad_poster.jpg'),
+  require('../../assets/bixi/dormant_poster.jpg'),
   require('../../assets/bixi/idle_happy.mp4'),
+  require('../../assets/bixi/up_idle.mp4'),
+  require('../../assets/bixi/lil_idle.mp4'),
   require('../../assets/bixi/sad_idle.mp4'),
   require('../../assets/bixi/dormant_idle.mp4'),
+  require('../../assets/images/coin.png'),
+  require('../../assets/images/icon-water.png'),
+  require('../../assets/images/icon-feed.png'),
+  require('../../assets/images/icon-heart.png'),
+  require('../../assets/images/splash.png'),
+];
+
+// Everything else. Fires after the app is interactive; users won't notice.
+// Includes: care action videos, gift cinematics, ritual clips, other-skin
+// clips beyond idle, wardrobe covers, growth-tab art, onboarding heroes.
+const REST: number[] = [
   require('../../assets/bixi/both_here.mp4'),
   require('../../assets/bixi/feed.mp4'),
   require('../../assets/bixi/feed2.mp4'),
@@ -35,8 +65,6 @@ const MODULES: number[] = [
   require('../../assets/bixi/ritual4.mp4'),
   require('../../assets/bixi/ritual5.mp4'),
   require('../../assets/bixi/ritual6.mp4'),
-  // upgraded ("Glow-Up") skin
-  require('../../assets/bixi/up_idle.mp4'),
   require('../../assets/bixi/up_feed.mp4'),
   require('../../assets/bixi/up_water.mp4'),
   require('../../assets/bixi/up_pet.mp4'),
@@ -45,8 +73,6 @@ const MODULES: number[] = [
   require('../../assets/bixi/up_shower.mp4'),
   require('../../assets/bixi/up_stretch.mp4'),
   require('../../assets/bixi/up_sun.mp4'),
-  // little ("Little Bixi") skin - day-2 growth
-  require('../../assets/bixi/lil_idle.mp4'),
   require('../../assets/bixi/lil_feed.mp4'),
   require('../../assets/bixi/lil_water.mp4'),
   require('../../assets/bixi/lil_pet.mp4'),
@@ -55,65 +81,60 @@ const MODULES: number[] = [
   require('../../assets/bixi/lil_stretch.mp4'),
   require('../../assets/bixi/lil_scroll.mp4'),
   require('../../assets/bixi/lil_sun.mp4'),
-  // little-skin gift cinematics (give / accepted / hug)
   require('../../assets/bixi/lil_flower_give.mp4'),
   require('../../assets/bixi/lil_flower_accepted.mp4'),
   require('../../assets/bixi/lil_hug_give.mp4'),
-  // growing-skin gift cinematics
   require('../../assets/bixi/up_flower_give.mp4'),
   require('../../assets/bixi/up_flower_accepted.mp4'),
   require('../../assets/bixi/up_hug_give.mp4'),
-  // gifts
   require('../../assets/bixi/hug.mp4'),
   require('../../assets/bixi/hug_give.mp4'),
   require('../../assets/bixi/flower.mp4'),
   require('../../assets/bixi/flower_give.mp4'),
   require('../../assets/bixi/flower_accepted.mp4'),
-  // posters (frame-0 covers)
-  require('../../assets/bixi/idle_poster.jpg'),
-  require('../../assets/bixi/up_idle_poster.jpg'),
-  require('../../assets/bixi/lil_idle_poster.jpg'),
-  require('../../assets/bixi/sad_poster.jpg'),
-  require('../../assets/bixi/dormant_poster.jpg'),
-  // ── key images (wardrobe + coin + tulip + splash) ──
-  require('../../assets/images/coin.png'),
   require('../../assets/images/look_classic.png'),
   require('../../assets/images/look_little.png'),
   require('../../assets/images/look_glowup.png'),
   require('../../assets/images/gift_flower.png'),
   require('../../assets/images/gift_hug.png'),
   require('../../assets/images/tulip.png'),
-  require('../../assets/images/splash.png'),
-  // ── growth-tab milestone art (dance/song also double as onboarding heroes) ──
-  require('../../assets/growth/dance.jpg'),
-  require('../../assets/growth/song.jpg'),
-  require('../../assets/growth/secret.jpg'),
-  require('../../assets/growth/gift.jpg'),
   require('../../assets/growth/companion.jpg'),
   require('../../assets/growth/rareform.jpg'),
   require('../../assets/growth/year.jpg'),
-  // ── onboarding: hatch frames + intro walkthrough (every new user) ──
   require('../../assets/bixi/hatch0.jpg'),
   require('../../assets/bixi/hatch1.jpg'),
   require('../../assets/bixi/hatchedFinal.jpg'),
   require('../../assets/images/onboard1.jpg'),
   require('../../assets/images/onboard2.jpg'),
   require('../../assets/images/onboard3.jpg'),
-  // ── Home / journal care-icons ──
-  require('../../assets/images/icon-water.png'),
-  require('../../assets/images/icon-feed.png'),
-  require('../../assets/images/icon-heart.png'),
 ];
 
-let started = false;
+let criticalStarted = false;
+let restStarted = false;
 
-/** Preload all heavy assets. Safe to call repeatedly; only runs once. */
-export async function preloadAssets(): Promise<void> {
-  if (started) return;
-  started = true;
+/** Warm just the Home first-paint set. Safe to call repeatedly; runs once. */
+export async function preloadCritical(): Promise<void> {
+  if (criticalStarted) return;
+  criticalStarted = true;
   try {
-    await Asset.loadAsync(MODULES);
+    await Asset.loadAsync(CRITICAL);
   } catch {
-    // best-effort - never block the app on a preload hiccup
+    // best-effort - never block boot on a preload hiccup
   }
+}
+
+/** Warm everything else in the background - fire and forget after boot. */
+export async function preloadRest(): Promise<void> {
+  if (restStarted) return;
+  restStarted = true;
+  try {
+    await Asset.loadAsync(REST);
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** Legacy full-preload. Kept for any callers that still expect it. */
+export async function preloadAssets(): Promise<void> {
+  await Promise.all([preloadCritical(), preloadRest()]);
 }

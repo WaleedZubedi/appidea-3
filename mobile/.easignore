@@ -1,0 +1,15 @@
+# .easignore — files/folders excluded from the tarball uploaded to EAS Build.
+# Same syntax as .gitignore. Falls back to .gitignore if this file is absent.
+# Keep the ios/ and android/ dirs; a bare workflow needs them for the build.
+
+# OTA export output from `eas update` — huge, regenerated per publish, not needed for native builds
+dist/
+
+# expo caches
+.expo/
+.expo-shared/
+
+# generic
+*.log
+*.tmp
+.DS_Store

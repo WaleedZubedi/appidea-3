@@ -42,6 +42,44 @@ interface Reaction {
   at: number;
 }
 
+/** Local-only doodle drawn on top of the home page. Persisted via zustand
+ * so the drawing survives app restarts. Paths carry the raw SVG `d` string
+ * built in screen coords, plus color + width per stroke. */
+export interface HomeDoodleStroke {
+  d: string;
+  color: string;
+  width: number;
+  // Optional brush kind. Absent = plain marker (default). 'crayon' = wider,
+  // semi-transparent stroke with waxy layering.
+  kind?: 'crayon';
+  // NEW: perfect-freehand outline paths are `fill`-based polygons, not stroked
+  // lines. Old strokes (missing this flag) render via the legacy stroke path.
+  filled?: boolean;
+  // Raw input points captured while drawing. Only present on strokes drawn
+  // after the eraser landed; older persisted strokes lack this and fall back
+  // to bbox-only hit-detection. Kept in screen coords, decimated by the
+  // stroke engine so payload stays modest.
+  pts?: { x: number; y: number }[];
+}
+/** Preset sticker placed on the doodle canvas. `stickerId` is a key in
+ * DOODLE_STICKERS (see HomeDoodleOverlay). Position + scale are in screen
+ * space; the sticker image renders centred at (x,y) at `scale`× its natural
+ * size. The legacy `kind` field is retained for backward compat with old
+ * persisted stickers (heart/bouquet/star/smiley/rainbow/butterfly) — those
+ * still render via the small SVG fallback if present, else are ignored. */
+export interface HomeDoodleSticker {
+  id: string;
+  stickerId?: string;
+  kind?: 'heart' | 'bouquet' | 'star' | 'smiley' | 'rainbow' | 'butterfly';
+  x: number;
+  y: number;
+  scale: number;
+}
+export interface HomeDoodle {
+  paths: HomeDoodleStroke[];
+  stickers?: HomeDoodleSticker[];
+}
+
 interface Store extends BixiState {
   _hydrated: boolean;
   reaction: Reaction | null;
@@ -61,7 +99,21 @@ interface Store extends BixiState {
   walletCoins: number;
   freeGiftsUsed: string[];   // gift kinds this user has used their free on
   pendingGifts: string[];    // incoming gift kinds waiting to play
-  giftSentPending: boolean;  // true while a gift I sent hasn't been received yet
+  giftSentPending: boolean;  // true while ANY gift I sent hasn't been received yet
+  giftSentPendingKinds: string[];  // per-kind: which gift kinds I have out unopened; enables one-of-each concurrent sends
+  /** timestamp of the last request to open the "Get Bixi coins" IAP sheet.
+   * Any page that hits an insufficient-coins wall bumps this + navigates to
+   * the Gifts tab; gift.tsx watches it and opens the sheet on change. */
+  openBuyCoinsAt: number;
+  requestOpenBuyCoins: () => void;
+  /** per-user one-time unlock for the doodle canvas (200 coins from shared wallet).
+   * Server-authoritative via profiles.doodle_unlocked (migration 0050). */
+  doodleUnlocked: boolean;
+  setDoodleUnlocked: (v: boolean) => void;
+  /** local-only home-page doodle overlay. Persisted so the drawing survives
+   * app restarts. Cleared via the Delete button in the overlay. Not synced. */
+  homeDoodle: HomeDoodle | null;
+  setHomeDoodle: (v: HomeDoodle | null) => void;
   /** last time the "send a gift" nav hint was shown (re-shown every 48h) */
   giftHintAt: number;
   markGiftHintShown: () => void;
@@ -69,14 +121,50 @@ interface Store extends BixiState {
    * "new milestone" glow on the growth nav icon */
   growthSeenStreak: number;
   markGrowthSeen: () => void;
-  /** notification soft-ask cadence: re-ask decliners up to a cap, spaced out */
-  notifAskCount: number;
-  notifLastAskAt: number;
-  noteNotifAsked: () => void;
+  /** high-water mark for the auto-skin upgrade: the SKIN_TIER req number we
+   * last auto-set the user to. Used to avoid re-firing the "i'm growing"
+   * dialog every render and to skip auto-upgrade after a manual switch. */
+  lastAutoSkinReq: number;
+  /** care_week_seq (from server) we last displayed the full-screen weekly
+   * schedule modal for. When the server reports a higher seq, the modal
+   * pops once. Persisted so re-opening the app doesn't re-show it. */
+  weeklyScheduleSeenSeq: number;
+  /** epoch ms when the current week's rotation happens next (from server).
+   * Drives the "changes in Xd" copy. Refreshed on each weekly_care_schedule call. */
+  weeklyRotationAt: number;
+  /** last care_week_seq we received from the server, used by the schedule
+   * sheet to know which seq to mark as "seen" when the user dismisses it. */
+  weeklyCareSeq: number;
+  /** user opted out of the weekly schedule sheet appearing on each launch.
+   * Persisted. They can still open it manually from You → This week. */
+  hideWeeklyScheduleSheet: boolean;
+  setHideWeeklyScheduleSheet: (v: boolean) => void;
+  /** notification soft-ask cadence: ask every 5th app open (OS-gated - see
+   * maybeAskNotifications), regardless of prior declines. */
+  appOpenCount: number;
+  noteAppOpen: () => void;
+  /** "your note is sent" reassurance modal. Skipped once the user checks the
+   * "don't show again" box - preferences persist via zustand/AsyncStorage. */
+  noteSentHintDismissed: boolean;
+  dismissNoteSentHint: () => void;
   /** the activity anchor (last-care epoch) we last showed the "welcome back" bubble
    * for - dedupes so a returning user is greeted once per real absence */
   welcomeBackAnchor: number;
   markWelcomeBack: (anchor: number) => void;
+  /** epoch ms of the last "daily hello" special bubble - dedupes to once per
+   * calendar day so users only get the warm greeting the first time they open
+   * the app each day. */
+  lastDailyHelloAt: number;
+  markDailyHello: () => void;
+  /** care ownership map (pair-level): kind → profile_id or null (shared). Only
+   * the owner can perform the action; partners see it greyed out. Rebalanced
+   * only via swap requests. Empty {} = still loading / solo mode. */
+  careAssignments: Record<string, string | null>;
+  /** my pending outgoing swap request (max 1). Editable via the same RPC. */
+  mySwap: { id: string; offered: string; wanted: string; createdAt: number; expiresAt: number } | null;
+  /** partner's pending swap request TO me (max 1). Drives the Home banner. */
+  incomingSwap: { id: string; offered: string; wanted: string; fromProfile: string; createdAt: number; expiresAt: number } | null;
+  setCareState: (a: Record<string, string | null>, out: any, inc: any) => void;
 
   // lifecycle
   createBixi: (mode: Mode, name: string, kind: RelationshipKind) => void;
@@ -132,6 +220,8 @@ function initialState(): BixiState {
     vitalsUpdatedAt: Date.now(),
     growthStage: 'egg',
     bixiStyle: 'original',
+    ownedSkins: ['original'],
+    equippedSkin: 'original',
     streak: 0,
     bestStreak: 0,
     totalCareDays: 0,
@@ -189,13 +279,50 @@ export const useBixi = create<Store>()(
       freeGiftsUsed: [],
       pendingGifts: [],
       giftSentPending: false,
+      giftSentPendingKinds: [],
+      openBuyCoinsAt: 0,
+      requestOpenBuyCoins: () => set({ openBuyCoinsAt: Date.now() }),
+      doodleUnlocked: false,
+      setDoodleUnlocked: (v: boolean) => set({ doodleUnlocked: v }),
+      homeDoodle: null,
+      setHomeDoodle: (v: HomeDoodle | null) => set({ homeDoodle: v }),
       giftHintAt: 0,
       markGiftHintShown: () => set({ giftHintAt: Date.now() }),
       growthSeenStreak: 0,
       markGrowthSeen: () => set({ growthSeenStreak: get().bestStreak ?? 0 }),
-      notifAskCount: 0,
-      notifLastAskAt: 0,
-      noteNotifAsked: () => set((s) => ({ notifAskCount: s.notifAskCount + 1, notifLastAskAt: Date.now() })),
+      lastAutoSkinReq: 0,
+      weeklyScheduleSeenSeq: -1,
+      weeklyRotationAt: 0,
+      weeklyCareSeq: 0,
+      hideWeeklyScheduleSheet: false,
+      setHideWeeklyScheduleSheet: (v: boolean) => set({ hideWeeklyScheduleSheet: v }),
+      appOpenCount: 0,
+      noteAppOpen: () => set((s) => ({ appOpenCount: s.appOpenCount + 1 })),
+      noteSentHintDismissed: false,
+      dismissNoteSentHint: () => set({ noteSentHintDismissed: true }),
+      lastDailyHelloAt: 0,
+      markDailyHello: () => set({ lastDailyHelloAt: Date.now() }),
+      careAssignments: {},
+      mySwap: null,
+      incomingSwap: null,
+      setCareState: (assignments, outgoing, incoming) => set({
+        careAssignments: assignments ?? {},
+        mySwap: outgoing ? {
+          id: outgoing.id,
+          offered: outgoing.offered_kind,
+          wanted: outgoing.wanted_kind,
+          createdAt: new Date(outgoing.created_at).getTime(),
+          expiresAt: new Date(outgoing.expires_at).getTime(),
+        } : null,
+        incomingSwap: incoming ? {
+          id: incoming.id,
+          offered: incoming.offered_kind,
+          wanted: incoming.wanted_kind,
+          fromProfile: incoming.from_profile,
+          createdAt: new Date(incoming.created_at).getTime(),
+          expiresAt: new Date(incoming.expires_at).getTime(),
+        } : null,
+      }),
       welcomeBackAnchor: 0,
       markWelcomeBack: (anchor) => set({ welcomeBackAnchor: anchor }),
 
@@ -553,20 +680,62 @@ export const useBixi = create<Store>()(
         const clean = name.trim().slice(0, 20);
         if (clean) set({ bixiName: clean, bixiNameChangedAt: Date.now() });
       },
-      reset: () => set({ ...initialState(), reaction: null, lastStreakDayAt: 0, actionAt: {}, notesReadAt: 0, notifAskCount: 0, notifLastAskAt: 0, welcomeBackAnchor: 0 }),
+      reset: () => set({ ...initialState(), reaction: null, lastStreakDayAt: 0, actionAt: {}, notesReadAt: 0, appOpenCount: 0, noteSentHintDismissed: false, lastDailyHelloAt: 0, welcomeBackAnchor: 0, weeklyScheduleSeenSeq: -1, weeklyRotationAt: 0, weeklyCareSeq: 0, hideWeeklyScheduleSheet: false, careAssignments: {}, ownedSkins: ['original'], equippedSkin: 'original' }),
     }),
     {
       name: 'bixi-store-v1',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => {
-        const { _hydrated, reaction, ...rest } = s as Store;
+        // Excluded from persist so a stale cached value can never flash the wrong
+        // visual state before the server hydrate lands. Every launch pulls these
+        // from the server via hydrate() — the source of truth.
+        const {
+          _hydrated,
+          reaction,
+          openBuyCoinsAt,
+          mood,
+          feed,
+          water,
+          vitalsUpdatedAt,
+          moodUpdatedAt,
+          careLevels,
+          dormant,
+          revivePending,
+          ...rest
+        } = s as Store;
         void _hydrated;
         void reaction;
+        void openBuyCoinsAt;
+        void mood;
+        void feed;
+        void water;
+        void vitalsUpdatedAt;
+        void moodUpdatedAt;
+        void careLevels;
+        void dormant;
+        void revivePending;
         return rest as Store;
       },
       onRehydrateStorage: () => (state) => {
+        // Restore safe defaults for the volatile fields we don't persist. This
+        // is what BixiHero renders during the ~200ms between app open and the
+        // first server hydrate; anything happy-band works and prevents a sad
+        // flash on rehydrate for accounts whose real server mood is fine.
+        const defaults = initialState();
+        const now = Date.now();
+        useBixi.setState({
+          _hydrated: true,
+          openBuyCoinsAt: 0,
+          mood: defaults.mood,
+          feed: defaults.feed,
+          water: defaults.water,
+          vitalsUpdatedAt: now,
+          moodUpdatedAt: now,
+          careLevels: undefined,
+          dormant: false,
+          revivePending: [],
+        });
         state?.tick?.();
-        useBixi.setState({ _hydrated: true });
       },
     }
   )

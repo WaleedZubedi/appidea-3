@@ -469,6 +469,7 @@ function Stat({ label, value, color = CREAM }: { label: string; value: string; c
   );
 }
 
+
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(6,4,2,0.55)', justifyContent: 'flex-end' },
   sheet: {

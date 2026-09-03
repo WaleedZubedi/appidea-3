@@ -22,7 +22,7 @@ import Svg, { Path } from 'react-native-svg';
 import { fonts } from '@/theme';
 import { Txt } from '@/ui/primitives';
 
-const HERO = require('../../../assets/growth/dance.jpg');
+const HERO = require('../../../assets/images/signup_hero.jpg');
 const HERO_H = Math.round(Dimensions.get('window').height * 0.4);
 
 /* ── same tokens as the Home screen ── */
@@ -37,6 +37,7 @@ export default function Name() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mode?: string; kind?: string }>();
   const [name, setName] = useState('');
+  const [myName, setMyName] = useState('');
   const [kbOpen, setKbOpen] = useState(false);
   const pretty = name.trim() || 'Bixi';
 
@@ -55,7 +56,12 @@ export default function Name() {
   const go = () =>
     router.push({
       pathname: '/onboarding/hatch',
-      params: { mode: params.mode ?? 'solo', kind: params.kind ?? '', name: name.trim() },
+      params: {
+        mode: params.mode ?? 'solo',
+        kind: params.kind ?? '',
+        name: name.trim(),
+        myName: myName.trim(),
+      },
     });
 
   return (
@@ -79,9 +85,9 @@ export default function Name() {
 
           <View style={styles.body}>
             <Txt style={styles.eyebrow}>NAME YOUR SPECIMEN</Txt>
-            <Txt style={styles.h1}>What will you{'\n'}call <Txt style={styles.h1em}>him?</Txt></Txt>
+            <Txt style={styles.h1}>What will you{'\n'}call <Txt style={styles.h1em}>Bixi?</Txt></Txt>
             <Txt style={styles.sub}>
-              He’s always a <Txt style={styles.subStrong}>Bixi</Txt> - give yours a nickname only the two of you use.
+              Give them a nickname only the two of you will use.
             </Txt>
 
             <View style={styles.nameWrap}>
@@ -94,13 +100,36 @@ export default function Name() {
                 autoCorrect={false}
                 autoCapitalize="words"
                 maxLength={18}
+                returnKeyType="next"
+                keyboardAppearance="dark"
+                selectionColor={ACCENT}
+              />
+              <View style={styles.underline} />
+            </View>
+
+            {/* second field: what the little one should call the keeper.
+                Placeholder-driven (no label above) so it matches the Bixi
+                name field visually. Skippable — blank leaves display_name
+                untouched. Overwrites the auth-metadata display_name (which
+                for email signups defaults to the email prefix — e.g.
+                "emailwaleed4" — and shows up everywhere). */}
+            <View style={styles.nameWrap}>
+              <TextInput
+                value={myName}
+                onChangeText={setMyName}
+                placeholder="what would you like to be called?"
+                placeholderTextColor={FAINT}
+                style={styles.inputSmall}
+                autoCorrect={false}
+                autoCapitalize="words"
+                maxLength={18}
                 returnKeyType="done"
                 keyboardAppearance="dark"
                 selectionColor={ACCENT}
                 onSubmitEditing={go}
               />
               <View style={styles.underline} />
-              <Txt style={styles.hint}>You can change this anytime later in the You tab. ✎</Txt>
+              <Txt style={styles.hint}>You can change either later in the You tab. ✎</Txt>
             </View>
 
             <Pressable onPress={go} style={({ pressed }) => [styles.ctaWrap, pressed && styles.ctaPressed]}>
@@ -139,13 +168,17 @@ const styles = StyleSheet.create({
   sub: { fontFamily: fonts.sans, fontSize: 14.5, lineHeight: 21, color: DIM, marginTop: 10, textAlign: 'center', maxWidth: '92%' },
   subStrong: { fontFamily: fonts.sansBold, color: CREAM },
 
-  nameWrap: { alignSelf: 'stretch', marginTop: 30, alignItems: 'center' },
+  nameWrap: { alignSelf: 'stretch', marginTop: 24, alignItems: 'center' },
   input: {
     fontFamily: fonts.serifSemibold, fontSize: 34, color: CREAM, textAlign: 'center',
     paddingVertical: 8, minWidth: 220,
   },
+  inputSmall: {
+    fontFamily: fonts.serifSemibold, fontSize: 20, color: CREAM, textAlign: 'center',
+    paddingVertical: 6, minWidth: 260,
+  },
   underline: { height: 2, alignSelf: 'stretch', backgroundColor: 'rgba(240,137,95,0.5)', marginHorizontal: 30 },
-  hint: { fontFamily: fonts.sans, fontSize: 12.5, color: FAINT, marginTop: 14, textAlign: 'center' },
+  hint: { fontFamily: fonts.sans, fontSize: 12.5, color: FAINT, marginTop: 12, textAlign: 'center' },
 
   ctaWrap: {
     alignSelf: 'stretch', marginTop: 34, height: 56, borderRadius: 18, overflow: 'hidden',
