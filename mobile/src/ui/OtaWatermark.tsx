@@ -15,10 +15,12 @@ export function OtaWatermark() {
     : Updates.createdAt
       ? new Date(Updates.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
       : '?';
+  const version = Constants.expoConfig?.version ?? '?';
+  const channel = Updates.channel ?? 'dev';
 
   return (
     <View style={styles.wrap} pointerEvents="none">
-      <Text style={styles.text}>1.0.5 · ota {stamp}</Text>
+      <Text style={styles.text}>{version} · {channel} · {stamp}</Text>
     </View>
   );
 }

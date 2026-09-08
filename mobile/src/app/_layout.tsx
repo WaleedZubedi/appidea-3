@@ -234,6 +234,7 @@ export default function RootLayout() {
       </Stack>
       <Tracker />
       {DEV_TOOLS && <DevReset />}
+      {DEV_TOOLS && <OtaWatermark />}
       <UpdateModal
         visible={updateOpen}
         mode={update.mode}
