@@ -9,6 +9,14 @@ dist/
 .expo/
 .expo-shared/
 
+# native build artifacts — regenerated on the build server, huge locally
+ios/Pods/
+ios/build/
+ios/DerivedData/
+android/build/
+android/app/build/
+android/.gradle/
+
 # generic
 *.log
 *.tmp

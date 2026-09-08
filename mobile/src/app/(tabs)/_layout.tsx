@@ -2,7 +2,7 @@ import { Tabs } from 'expo-router';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { BlurView } from '@/ui/BlurShim';
 import { MotiView } from 'moti';
-import { Gift, House, Sparkle, User } from 'phosphor-react-native';
+import { Cube, Gift, House, Sparkle, User } from 'phosphor-react-native';
 import { useEffect, useState, type ComponentType } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +23,7 @@ const ICONS: Record<string, ComponentType<PhosphorProps>> = {
   index: House,
   gift: Gift,
   accessories: Sparkle,
+  'three-d': Cube,
   you: User,
 };
 
@@ -31,12 +32,13 @@ const ROUTE_COLOR: Record<string, string> = {
   index: '#f0895f',
   gift: '#e0a94a',
   accessories: '#f0c94a',  // warm amber for the bling tab
+  'three-d': '#8f7ae0',
   you: '#63a9d6',
 };
 
 /** Visible tab order — freemium pivot dropped the Growth tab and slotted
  * Accessories into its position. (journal is reached from the home book icon). */
-const VISIBLE = ['index', 'accessories', 'gift', 'you'] as const;
+const VISIBLE = ['index', 'accessories', 'three-d', 'gift', 'you'] as const;
 
 function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
@@ -166,11 +168,12 @@ function GlassTabBar({ state, navigation }: BottomTabBarProps) {
 export default function TabsLayout() {
   return (
     <Tabs
-      screenOptions={{ headerShown: false }}
+      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: '#140e08' } }}
       tabBar={(props) => <GlassTabBar {...props} />}
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="accessories" />
+      <Tabs.Screen name="three-d" />
       <Tabs.Screen name="gift" />
       <Tabs.Screen name="you" />
       <Tabs.Screen name="journal" />
